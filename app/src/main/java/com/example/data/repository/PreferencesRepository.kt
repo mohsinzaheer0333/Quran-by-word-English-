@@ -15,6 +15,9 @@ class PreferencesRepository(context: Context) {
   private val prefs: SharedPreferences =
     context.applicationContext.getSharedPreferences("noor_quran_prefs", Context.MODE_PRIVATE)
 
+  private val _appTheme = MutableStateFlow(getStoredAppTheme())
+  val appTheme: StateFlow<com.example.model.AppTheme> = _appTheme.asStateFlow()
+
   private val _themeMode = MutableStateFlow(getStoredThemeMode())
   val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
@@ -24,13 +27,13 @@ class PreferencesRepository(context: Context) {
   private val _readingMode = MutableStateFlow(getStoredReadingMode())
   val readingMode: StateFlow<ReadingMode> = _readingMode.asStateFlow()
 
-  private val _arabicFontSize = MutableStateFlow(prefs.getFloat(KEY_ARABIC_FONT_SIZE, 28f))
+  private val _arabicFontSize = MutableStateFlow(prefs.getFloat(KEY_ARABIC_FONT_SIZE, 32f))
   val arabicFontSize: StateFlow<Float> = _arabicFontSize.asStateFlow()
 
   private val _translationFontSize = MutableStateFlow(prefs.getFloat(KEY_TRANS_FONT_SIZE, 16f))
   val translationFontSize: StateFlow<Float> = _translationFontSize.asStateFlow()
 
-  private val _autoScrollSpeed = MutableStateFlow(prefs.getFloat(KEY_AUTO_SCROLL_SPEED, 5.0f).coerceIn(1.0f, 10.0f))
+  private val _autoScrollSpeed = MutableStateFlow(prefs.getFloat(KEY_AUTO_SCROLL_SPEED, 2.0f).coerceIn(1.0f, 5.0f))
   val autoScrollSpeed: StateFlow<Float> = _autoScrollSpeed.asStateFlow()
 
   private val _lastReadPosition = MutableStateFlow(getStoredLastRead())
@@ -50,6 +53,39 @@ class PreferencesRepository(context: Context) {
 
   private val _tajweedEnabled = MutableStateFlow(prefs.getBoolean(KEY_MUSHAF_TAJWEED_ENABLED, true))
   val tajweedEnabled: StateFlow<Boolean> = _tajweedEnabled.asStateFlow()
+
+  private val _showWordTransliteration = MutableStateFlow(prefs.getBoolean(KEY_SHOW_WORD_TRANSLITERATION, false))
+  val showWordTransliteration: StateFlow<Boolean> = _showWordTransliteration.asStateFlow()
+
+  private val _speakEnglishAfterWord = MutableStateFlow(prefs.getBoolean(KEY_SPEAK_ENGLISH_AFTER_WORD, false))
+  val speakEnglishAfterWord: StateFlow<Boolean> = _speakEnglishAfterWord.asStateFlow()
+
+  private val _audioPlaybackSpeed = MutableStateFlow(
+    sanitizeAudioSpeed(prefs.getFloat(KEY_AUDIO_PLAYBACK_SPEED, 1.0f))
+  )
+  val audioPlaybackSpeed: StateFlow<Float> = _audioPlaybackSpeed.asStateFlow()
+
+  private val _selectedQariId = MutableStateFlow(
+    prefs.getString(KEY_SELECTED_QARI_ID, "alafasy") ?: "alafasy"
+  )
+  val selectedQariId: StateFlow<String> = _selectedQariId.asStateFlow()
+
+  private fun sanitizeAudioSpeed(raw: Float): Float = when {
+    raw <= 0.85f -> 0.75f
+    raw >= 1.15f -> 1.25f
+    else -> 1.0f
+  }
+
+  private fun getStoredAppTheme(): com.example.model.AppTheme {
+    val storedName = prefs.getString(KEY_APP_THEME, null)
+    if (!storedName.isNullOrBlank()) {
+      return com.example.model.AppTheme.fromNameOrDefault(storedName)
+    }
+    return when (getStoredThemeMode()) {
+      ThemeMode.DARK -> com.example.model.AppTheme.THEME_4_MIDNIGHT_SLATE
+      else -> com.example.model.AppTheme.THEME_1_IVORY_EMERALD
+    }
+  }
 
   private fun getStoredThemeMode(): ThemeMode {
     val name = prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
@@ -100,9 +136,34 @@ class PreferencesRepository(context: Context) {
     )
   }
 
-  fun setThemeMode(mode: ThemeMode) {
-    prefs.edit().putString(KEY_THEME, mode.name).apply()
+  fun setAppTheme(theme: com.example.model.AppTheme) {
+    val mode = if (theme.isDark) ThemeMode.DARK else ThemeMode.LIGHT
+    prefs.edit()
+      .putString(KEY_APP_THEME, theme.name)
+      .putString(KEY_THEME, mode.name)
+      .apply()
+    _appTheme.value = theme
     _themeMode.value = mode
+  }
+
+  fun cycleAppTheme(): com.example.model.AppTheme {
+    val next = _appTheme.value.next()
+    setAppTheme(next)
+    return next
+  }
+
+  fun setThemeMode(mode: ThemeMode) {
+    val mappedTheme = when (mode) {
+      ThemeMode.LIGHT -> if (!_appTheme.value.isDark) _appTheme.value else com.example.model.AppTheme.THEME_1_IVORY_EMERALD
+      ThemeMode.DARK -> if (_appTheme.value.isDark) _appTheme.value else com.example.model.AppTheme.THEME_4_MIDNIGHT_SLATE
+      ThemeMode.SYSTEM -> _appTheme.value
+    }
+    prefs.edit()
+      .putString(KEY_THEME, mode.name)
+      .putString(KEY_APP_THEME, mappedTheme.name)
+      .apply()
+    _themeMode.value = mode
+    _appTheme.value = mappedTheme
   }
 
   fun setSelectedLanguage(languageCode: String) {
@@ -126,7 +187,7 @@ class PreferencesRepository(context: Context) {
   }
 
   fun setAutoScrollSpeed(speed: Float) {
-    val clamped = speed.coerceIn(1.0f, 10.0f)
+    val clamped = speed.coerceIn(1.0f, 5.0f)
     prefs.edit().putFloat(KEY_AUTO_SCROLL_SPEED, clamped).apply()
     _autoScrollSpeed.value = clamped
   }
@@ -161,6 +222,27 @@ class PreferencesRepository(context: Context) {
     _tajweedEnabled.value = enabled
   }
 
+  fun setShowWordTransliteration(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_SHOW_WORD_TRANSLITERATION, enabled).apply()
+    _showWordTransliteration.value = enabled
+  }
+
+  fun setSpeakEnglishAfterWord(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_SPEAK_ENGLISH_AFTER_WORD, enabled).apply()
+    _speakEnglishAfterWord.value = enabled
+  }
+
+  fun setAudioPlaybackSpeed(speed: Float) {
+    val sanitized = sanitizeAudioSpeed(speed)
+    prefs.edit().putFloat(KEY_AUDIO_PLAYBACK_SPEED, sanitized).apply()
+    _audioPlaybackSpeed.value = sanitized
+  }
+
+  fun setSelectedQariId(qariId: String) {
+    prefs.edit().putString(KEY_SELECTED_QARI_ID, qariId).apply()
+    _selectedQariId.value = qariId
+  }
+
   fun saveLastRead(position: LastReadPosition) {
     val current = _lastReadPosition.value
     if (current.juzNumber == position.juzNumber &&
@@ -180,6 +262,7 @@ class PreferencesRepository(context: Context) {
   }
 
   companion object {
+    private const val KEY_APP_THEME = "key_app_theme_6"
     private const val KEY_THEME = "key_theme_mode"
     private const val KEY_LANGUAGE = "key_language"
     private const val KEY_READING_MODE = "key_reading_mode"
@@ -197,5 +280,9 @@ class PreferencesRepository(context: Context) {
     private const val KEY_MUSHAF_PAGE_MADINAH = "key_mushaf_page_madinah"
     private const val KEY_MUSHAF_PAGE_INDOPAK = "key_mushaf_page_indopak"
     private const val KEY_MUSHAF_TAJWEED_ENABLED = "key_mushaf_tajweed_enabled"
+    private const val KEY_SHOW_WORD_TRANSLITERATION = "key_show_word_transliteration"
+    private const val KEY_SPEAK_ENGLISH_AFTER_WORD = "key_speak_english_after_word"
+    private const val KEY_AUDIO_PLAYBACK_SPEED = "key_audio_playback_speed"
+    private const val KEY_SELECTED_QARI_ID = "key_selected_qari_id"
   }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
@@ -25,11 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.OutfitFontFamily
 
-private val QuickActionPillShape = RoundedCornerShape(14.dp)
+private val QuickActionPillShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun QuickActionRow(
@@ -76,34 +80,44 @@ private fun QuickActionPill(
 
   Row(
     modifier = modifier
-      .heightIn(min = 48.dp)
+      .heightIn(min = 50.dp)
       .clip(QuickActionPillShape)
-      .background(noorColors.innerCardBackground)
+      .background(MaterialTheme.colorScheme.surface)
       .border(
         width = 1.dp,
         color = noorColors.cardBorder,
         shape = QuickActionPillShape
       )
       .clickable(onClick = onClick)
-      .padding(horizontal = 14.dp, vertical = 12.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = if (noorColors.isDark) noorColors.primaryGold else MaterialTheme.colorScheme.primary,
-      modifier = Modifier.size(20.dp)
-    )
-    Spacer(modifier = Modifier.width(8.dp))
+    Box(
+      modifier = Modifier
+        .size(30.dp)
+        .clip(CircleShape)
+        .background(noorColors.homeSubtleSurface),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+        modifier = Modifier.size(17.dp)
+      )
+    }
+    Spacer(modifier = Modifier.width(9.dp))
     Text(
       text = label,
+      fontFamily = OutfitFontFamily,
       style = MaterialTheme.typography.labelLarge.copy(
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp
       ),
       color = MaterialTheme.colorScheme.onSurface,
-      maxLines = 1
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis
     )
   }
 }

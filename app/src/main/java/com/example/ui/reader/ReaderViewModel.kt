@@ -3,6 +3,12 @@ package com.example.ui.reader
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.AudioPlaybackState
+import com.example.audio.AyahPlaybackLoopMode
+import com.example.audio.QariCatalog
+import com.example.audio.QariInfo
+import com.example.audio.QuranAudioPlayer
+import com.example.audio.QuranAudioUrls
 import com.example.data.local.BookmarkEntity
 import com.example.data.repository.BookmarkRepository
 import com.example.data.repository.PreferencesRepository
@@ -13,7 +19,9 @@ import com.example.model.LastReadPosition
 import com.example.model.MushafScript
 import com.example.model.ReadingMode
 import com.example.model.SurahInfo
+import com.example.model.ThemeMode
 import com.example.model.TranslationLanguage
+import com.example.model.WordTranslation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,11 +44,13 @@ data class ReaderUiState(
   val readingMode: ReadingMode = ReadingMode.CONTINUOUS,
   val isAutoScrollActive: Boolean = false,
   val isAutoScrollPlaying: Boolean = true,
-  val autoScrollSpeed: Float = 5.0f,
-  val arabicFontSize: Float = 28f,
+  val autoScrollSpeed: Float = 2.0f,
+  val arabicFontSize: Float = 32f,
   val translationFontSize: Float = 15f,
   val selectedLanguage: String = "en",
   val mushafScript: MushafScript = MushafScript.UTHMANI,
+  val showWordTransliteration: Boolean = false,
+  val activeQari: QariInfo = QariCatalog.DEFAULT,
   val currentAyahIndex: Int = 0,
   val isLoading: Boolean = true
 )
@@ -48,11 +58,15 @@ data class ReaderUiState(
 class ReaderViewModel(
   private val quranRepository: QuranRepository,
   private val bookmarkRepository: BookmarkRepository,
-  private val preferencesRepository: PreferencesRepository
+  private val preferencesRepository: PreferencesRepository,
+  private val audioPlayer: QuranAudioPlayer? = null
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ReaderUiState())
   val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
+
+  private val fallbackAudioState = MutableStateFlow(AudioPlaybackState())
+  val audioState: StateFlow<AudioPlaybackState> = audioPlayer?.state ?: fallbackAudioState.asStateFlow()
 
   val allBookmarks: StateFlow<List<BookmarkEntity>> = bookmarkRepository.allBookmarks
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -91,6 +105,45 @@ class ReaderViewModel(
     }
 
     viewModelScope.launch {
+      preferencesRepository.showWordTransliteration.collect { showTranslit ->
+        _uiState.update { current ->
+          current.copy(showWordTransliteration = showTranslit)
+        }
+      }
+    }
+
+    viewModelScope.launch {
+      preferencesRepository.audioPlaybackSpeed.collect { speed ->
+        audioPlayer?.setPlaybackSpeed(speed)
+        if (audioPlayer == null) {
+          fallbackAudioState.update { it.copy(playbackSpeed = speed) }
+        }
+      }
+    }
+
+    viewModelScope.launch {
+      preferencesRepository.selectedQariId.collect { qariId ->
+        val qari = QariCatalog.byId(qariId)
+        _uiState.update { it.copy(activeQari = qari) }
+        audioPlayer?.setQari(qari)
+        if (audioPlayer == null) {
+          fallbackAudioState.update { it.copy(activeQari = qari) }
+        }
+      }
+    }
+
+    audioPlayer?.setNextAyahProvider { currentAyah ->
+      val list = _uiState.value.ayahs
+      val idx = list.indexOfFirst { it.verseKey == currentAyah.verseKey }
+      if (idx in 0 until list.lastIndex) {
+        val next = list[idx + 1]
+        if (next.surahNumber == currentAyah.surahNumber) next else null
+      } else {
+        null
+      }
+    }
+
+    viewModelScope.launch {
       bookmarkRepository.allBookmarks.collect { bookmarks ->
         val bookmarkKeys = bookmarks.map { "${it.surahNumber}:${it.ayahNumber}" }.toSet()
         _uiState.update { current ->
@@ -100,7 +153,85 @@ class ReaderViewModel(
     }
   }
 
+  fun playWord(ayah: Ayah, word: WordTranslation) {
+    val speakEnglish = preferencesRepository.speakEnglishAfterWord.value
+    audioPlayer?.playWord(
+      ayah = ayah,
+      word = word,
+      speakEnglishMeaningAfter = speakEnglish
+    )
+  }
+
+  fun togglePlayAyah(ayah: Ayah) {
+    audioPlayer?.togglePlayAyah(ayah)
+  }
+
+  fun seekAyah(ayah: Ayah, fraction: Float) {
+    audioPlayer?.seekAyah(ayah, fraction)
+  }
+
+  fun cyclePlaybackSpeed() {
+    val current = preferencesRepository.audioPlaybackSpeed.value
+    val next = QuranAudioUrls.nextSpeed(current)
+    preferencesRepository.setAudioPlaybackSpeed(next)
+    audioPlayer?.setPlaybackSpeed(next)
+  }
+
+  fun setPlaybackLoopMode(mode: AyahPlaybackLoopMode) {
+    audioPlayer?.setLoopMode(mode)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { it.copy(loopMode = mode) }
+    }
+  }
+
+  fun selectQari(qari: QariInfo) {
+    preferencesRepository.setSelectedQariId(qari.id)
+    _uiState.update { it.copy(activeQari = qari) }
+    audioPlayer?.setQari(qari)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { it.copy(activeQari = qari) }
+    }
+  }
+
+  fun toggleMushafScript() {
+    val next = if (preferencesRepository.mushafScript.value == MushafScript.UTHMANI) {
+      MushafScript.INDOPAK
+    } else {
+      MushafScript.UTHMANI
+    }
+    preferencesRepository.setMushafScript(next)
+  }
+
+  fun toggleWordTransliteration() {
+    val next = !preferencesRepository.showWordTransliteration.value
+    preferencesRepository.setShowWordTransliteration(next)
+  }
+
+  fun decreaseArabicFontSize() {
+    val next = (preferencesRepository.arabicFontSize.value - 2f).coerceIn(22f, 44f)
+    setArabicFontSize(next)
+  }
+
+  fun increaseArabicFontSize() {
+    val next = (preferencesRepository.arabicFontSize.value + 2f).coerceIn(22f, 44f)
+    setArabicFontSize(next)
+  }
+
+  fun toggleThemeMode(currentlyDark: Boolean = false) {
+    preferencesRepository.cycleAppTheme()
+  }
+
+  fun stopAudio() {
+    audioPlayer?.stop()
+  }
+
+  override fun onCleared() {
+    audioPlayer?.stop()
+    super.onCleared()
+  }
+
   fun loadJuz(juzNumber: Int, initialAyahIndex: Int = 0) {
+    audioPlayer?.stop()
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true) }
       val currentLang = preferencesRepository.selectedLanguage.value
@@ -135,6 +266,7 @@ class ReaderViewModel(
   }
 
   fun loadSurah(surahNumber: Int, initialAyahIndex: Int = 0) {
+    audioPlayer?.stop()
     viewModelScope.launch {
       _uiState.update { it.copy(isLoading = true) }
       val currentLang = preferencesRepository.selectedLanguage.value
@@ -206,11 +338,20 @@ class ReaderViewModel(
     }
   }
 
+  fun startAutoScroll() {
+    _uiState.update {
+      it.copy(
+        isAutoScrollActive = true,
+        isAutoScrollPlaying = true
+      )
+    }
+  }
+
   fun toggleAutoScroll() {
     val next = !_uiState.value.isAutoScrollActive
     _uiState.value = _uiState.value.copy(
       isAutoScrollActive = next,
-      isAutoScrollPlaying = true
+      isAutoScrollPlaying = next
     )
   }
 
@@ -229,7 +370,7 @@ class ReaderViewModel(
   }
 
   fun decreaseAutoScrollSpeed() {
-    val newSpeed = (_uiState.value.autoScrollSpeed - 1.0f).coerceAtLeast(1.0f)
+    val newSpeed = (_uiState.value.autoScrollSpeed - 1.0f).coerceIn(1.0f, 5.0f)
     viewModelScope.launch(Dispatchers.IO) {
       preferencesRepository.setAutoScrollSpeed(newSpeed)
     }
@@ -237,7 +378,7 @@ class ReaderViewModel(
   }
 
   fun increaseAutoScrollSpeed() {
-    val newSpeed = (_uiState.value.autoScrollSpeed + 1.0f).coerceAtMost(10.0f)
+    val newSpeed = (_uiState.value.autoScrollSpeed + 1.0f).coerceIn(1.0f, 5.0f)
     viewModelScope.launch(Dispatchers.IO) {
       preferencesRepository.setAutoScrollSpeed(newSpeed)
     }
@@ -245,7 +386,7 @@ class ReaderViewModel(
   }
 
   fun setAutoScrollSpeed(speed: Float) {
-    val clamped = speed.coerceIn(1.0f, 10.0f)
+    val clamped = speed.coerceIn(1.0f, 5.0f)
     viewModelScope.launch(Dispatchers.IO) {
       preferencesRepository.setAutoScrollSpeed(clamped)
     }

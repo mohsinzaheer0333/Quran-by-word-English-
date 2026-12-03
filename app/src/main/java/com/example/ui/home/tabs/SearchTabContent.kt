@@ -46,8 +46,10 @@ import androidx.compose.ui.unit.sp
 import com.example.model.Ayah
 import com.example.model.MushafScript
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.lineHeightMultiplier
 import com.example.ui.theme.quranFontFamily
+import com.example.ui.theme.quranFontWeight
 
 private val QuickSearchSuggestions = listOf("Mercy", "Patience", "Guidance", "Forgiveness", "الرحمن", "الحمد")
 private val ResultCardShape = RoundedCornerShape(16.dp)
@@ -309,6 +311,7 @@ private fun SearchResultCard(
       Text(
         text = ayah.arabicTextFor(mushafScript),
         fontFamily = mushafScript.quranFontFamily(),
+        fontWeight = mushafScript.quranFontWeight(),
         fontSize = 21.sp,
         lineHeight = (21f * mushafScript.lineHeightMultiplier()).sp,
         color = noorColors.fullAyahArabicText,
@@ -321,7 +324,7 @@ private fun SearchResultCard(
 
     Text(
       text = ayah.englishTranslation,
-      style = MaterialTheme.typography.bodyMedium,
+      style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MerriweatherFontFamily),
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 3,
       overflow = TextOverflow.Ellipsis

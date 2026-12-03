@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
+import com.example.audio.QuranAudioPlayer
 import com.example.data.local.AppDatabase
 import com.example.data.repository.BookmarkRepository
 import com.example.data.repository.MushafRepository
@@ -28,6 +29,8 @@ import com.example.ui.reader.ReaderViewModel
 import com.example.ui.theme.NoorQuranTheme
 
 class MainActivity : ComponentActivity() {
+  private var quranAudioPlayer: QuranAudioPlayer? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
@@ -46,15 +49,21 @@ class MainActivity : ComponentActivity() {
       bookmarkRepository,
       noteRepository
     )
-    val readerViewModel = ReaderViewModel(quranRepository, bookmarkRepository, preferencesRepository)
+    val audioPlayer = QuranAudioPlayer(
+      context = applicationContext,
+      initialSpeed = preferencesRepository.audioPlaybackSpeed.value
+    ).also { quranAudioPlayer = it }
+
+    val readerViewModel = ReaderViewModel(
+      quranRepository = quranRepository,
+      bookmarkRepository = bookmarkRepository,
+      preferencesRepository = preferencesRepository,
+      audioPlayer = audioPlayer
+    )
 
     setContent {
-      val themeMode by preferencesRepository.themeMode.collectAsStateWithLifecycle()
-      val isDark = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-      }
+      val appTheme by preferencesRepository.appTheme.collectAsStateWithLifecycle()
+      val isDark = appTheme.isDark
       val view = LocalView.current
       if (!view.isInEditMode) {
         SideEffect {
@@ -64,7 +73,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      NoorQuranTheme(themeMode = themeMode) {
+      NoorQuranTheme(appTheme = appTheme) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background
@@ -80,5 +89,11 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onDestroy() {
+    quranAudioPlayer?.release()
+    quranAudioPlayer = null
+    super.onDestroy()
   }
 }

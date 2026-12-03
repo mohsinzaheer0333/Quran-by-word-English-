@@ -9,30 +9,62 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.MushafScript
 
-// High quality verified Open Source Fonts installed via font-util
+// High quality verified Open Source Fonts
 val AmiriFontFamily = FontFamily(
   Font(R.font.amiri, FontWeight.Normal),
   Font(R.font.amiri, FontWeight.Bold)
 )
 
+// Official King Fahd Complex (KFGQPC) Madinah Uthmanic Hafs v18 font
+val KfgqpcUthmanicFontFamily = FontFamily(
+  Font(R.font.kfgqpc_uthmanic_hafs, FontWeight.Normal),
+  Font(R.font.kfgqpc_uthmanic_hafs, FontWeight.Bold)
+)
+
+// Fallback Uthmanic Quran font
 val AmiriQuranFontFamily = FontFamily(
   Font(R.font.amiri_quran, FontWeight.Normal),
   Font(R.font.amiri_quran, FontWeight.Bold)
 )
 
+// Official Quran.com Indo-Pak Mushaf font (indopak-nastaleeq-waqf-lazim-v4.2.1)
+val IndoPakMushafFontFamily = FontFamily(
+  Font(R.font.indopak_mushaf, FontWeight.Normal),
+  Font(R.font.indopak_mushaf, FontWeight.Bold)
+)
+
+// Fallback Naskh Arabic font
 val NotoNaskhArabicFontFamily = FontFamily(
   Font(R.font.noto_naskh_arabic, FontWeight.Normal),
   Font(R.font.noto_naskh_arabic, FontWeight.Bold)
 )
 
+// Serif reading font for English word meanings & full translations
+val MerriweatherFontFamily = FontFamily(
+  Font(R.font.merriweather, FontWeight.Normal),
+  Font(R.font.merriweather, FontWeight.Medium),
+  Font(R.font.merriweather, FontWeight.SemiBold),
+  Font(R.font.merriweather, FontWeight.Bold)
+)
+
 fun MushafScript.quranFontFamily(): FontFamily = when (this) {
-  MushafScript.UTHMANI -> AmiriQuranFontFamily
-  MushafScript.INDOPAK -> NotoNaskhArabicFontFamily
+  MushafScript.UTHMANI -> KfgqpcUthmanicFontFamily
+  MushafScript.INDOPAK -> IndoPakMushafFontFamily
+}
+
+fun MushafScript.quranFontWeight(): FontWeight = when (this) {
+  MushafScript.UTHMANI -> FontWeight.Normal
+  MushafScript.INDOPAK -> FontWeight.Bold
 }
 
 fun MushafScript.lineHeightMultiplier(): Float = when (this) {
   MushafScript.UTHMANI -> 2.0f
-  MushafScript.INDOPAK -> 1.95f
+  MushafScript.INDOPAK -> 2.05f
+}
+
+fun MushafScript.wordCardLineHeightMultiplier(): Float = when (this) {
+  MushafScript.UTHMANI -> 1.65f
+  MushafScript.INDOPAK -> 2.05f
 }
 
 val OutfitFontFamily = FontFamily(

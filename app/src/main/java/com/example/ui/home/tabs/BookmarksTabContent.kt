@@ -44,7 +44,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.BookmarkEntity
 import com.example.model.MushafScript
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.quranFontFamily
+import com.example.ui.theme.quranFontWeight
 
 private val BookmarkCardShape = RoundedCornerShape(16.dp)
 
@@ -263,6 +265,7 @@ fun BookmarksTabContent(
             Text(
               text = bookmark.arabicTextPreview,
               fontFamily = mushafScript.quranFontFamily(),
+              fontWeight = mushafScript.quranFontWeight(),
               fontSize = 20.sp,
               color = if (noorColors.isDark) noorColors.fullAyahArabicText else MaterialTheme.colorScheme.primary,
               maxLines = 1,
@@ -273,7 +276,7 @@ fun BookmarksTabContent(
 
             Text(
               text = bookmark.translationPreview,
-              style = MaterialTheme.typography.bodySmall,
+              style = MaterialTheme.typography.bodySmall.copy(fontFamily = MerriweatherFontFamily),
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis

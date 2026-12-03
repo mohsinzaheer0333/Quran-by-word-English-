@@ -222,7 +222,7 @@ class QuranRepositoryImpl(private val context: Context) : QuranRepository {
           surahNameEnglish = obj.getString("surahNameEnglish"),
           juzNumber = obj.getInt("juzNumber"),
           arabicText = uthmaniAyah,
-          englishTranslation = obj.getString("englishTranslation"),
+          englishTranslation = stripTranslationFootnotes(obj.getString("englishTranslation")),
           words = words,
           arabicTextIndopak = indopakAyah
         )
@@ -255,6 +255,21 @@ class QuranRepositoryImpl(private val context: Context) : QuranRepository {
   }
 
   companion object {
+    private val SUP_FOOTNOTE_REGEX = Regex("(?is)<sup\\b[^>]*>.*?</sup>")
+    private val HTML_TAG_REGEX = Regex("<[^>]+>")
+    private val MULTI_SPACE_REGEX = Regex("\\s{2,}")
+    private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([.,;:!?])")
+
+    fun stripTranslationFootnotes(raw: String): String {
+      if (!raw.contains('<')) return raw
+      return raw
+        .replace(SUP_FOOTNOTE_REGEX, "")
+        .replace(HTML_TAG_REGEX, "")
+        .replace(MULTI_SPACE_REGEX, " ")
+        .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
+        .trim()
+    }
+
     // Official canonical mapping of all 30 Juz with exact Surah boundaries and verse counts
     val all30JuzList = listOf(
       JuzInfo(1, "الم", "Alif Lam Meem", "Al-Fatihah", 1, 1, "Al-Baqarah", 2, 141, 148, "Al-Fatihah 1 - Al-Baqarah 141"),

@@ -3,8 +3,10 @@ package com.example.ui.home.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -20,6 +22,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -29,7 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.home.HomeTab
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.OutfitFontFamily
 
+/**
+ * Frosted Glass 5-Tab Bottom Navigation Bar preserving all 5 tabs:
+ * Surah, Parah, Search, Mushaf, Bookmarks.
+ */
 @Composable
 fun HomeBottomNavBar(
   selectedTab: HomeTab,
@@ -38,23 +46,58 @@ fun HomeBottomNavBar(
 ) {
   val noorColors = LocalNoorColors.current
 
+  val frostBrush = if (noorColors.isDark) {
+    Brush.verticalGradient(
+      colors = listOf(
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+      )
+    )
+  } else {
+    Brush.verticalGradient(
+      colors = listOf(
+        Color.White.copy(alpha = 0.84f),
+        Color.White.copy(alpha = 0.94f)
+      )
+    )
+  }
+
+  val topHighlightBrush = if (noorColors.isDark) {
+    Brush.horizontalGradient(
+      colors = listOf(
+        noorColors.cardBorder.copy(alpha = 0.7f),
+        noorColors.primaryGold.copy(alpha = 0.35f),
+        noorColors.cardBorder.copy(alpha = 0.7f)
+      )
+    )
+  } else {
+    Brush.horizontalGradient(
+      colors = listOf(
+        noorColors.cardBorder.copy(alpha = 0.8f),
+        noorColors.primaryGold.copy(alpha = 0.4f),
+        noorColors.cardBorder.copy(alpha = 0.8f)
+      )
+    )
+  }
+
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .background(if (noorColors.isDark) noorColors.topBarGradientStart else MaterialTheme.colorScheme.surface)
+      .background(frostBrush)
       .testTag("home_bottom_nav_bar")
   ) {
-    // Crisp 1dp top border separating content from navigation bar
+    // Luminous frosted glass top hairline
     Box(
       modifier = Modifier
         .fillMaxWidth()
         .height(1.dp)
-        .background(noorColors.cardBorder)
+        .background(topHighlightBrush)
     )
 
     NavigationBar(
       containerColor = Color.Transparent,
-      tonalElevation = 0.dp
+      tonalElevation = 0.dp,
+      windowInsets = WindowInsets.navigationBars
     ) {
       HomeTab.entries.forEach { tab ->
         val isSelected = selectedTab == tab
@@ -72,6 +115,7 @@ fun HomeBottomNavBar(
           label = {
             Text(
               text = tab.label,
+              fontFamily = OutfitFontFamily,
               style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 11.sp
@@ -81,9 +125,13 @@ fun HomeBottomNavBar(
             )
           },
           colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = if (noorColors.isDark) noorColors.primaryGold else MaterialTheme.colorScheme.primary,
-            selectedTextColor = if (noorColors.isDark) noorColors.primaryGold else MaterialTheme.colorScheme.primary,
-            indicatorColor = if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer,
+            selectedIconColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+            selectedTextColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+            indicatorColor = if (noorColors.isDark) {
+              noorColors.primaryGold.copy(alpha = 0.16f)
+            } else {
+              noorColors.emeraldAccent.copy(alpha = 0.12f)
+            },
             unselectedIconColor = noorColors.mutedText,
             unselectedTextColor = noorColors.mutedText
           )

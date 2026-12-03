@@ -1,0 +1,130 @@
+package com.example.ui.theme
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.AppTheme
+
+private val ThemeCyclePillShape = RoundedCornerShape(18.dp)
+
+private val CrescentMoonPath by lazy {
+  PathParser().parsePathString("M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z").toPath()
+}
+private val StarVerticalPath by lazy {
+  PathParser().parsePathString("M19 3v4").toPath()
+}
+private val StarHorizontalPath by lazy {
+  PathParser().parsePathString("M21 5h-4").toPath()
+}
+
+/**
+ * Exact 1.75px stroke Crescent Moon & Star SVG:
+ * <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+ *   <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+ *   <path d="M19 3v4"/>
+ *   <path d="M21 5h-4"/>
+ * </svg>
+ */
+@Composable
+fun CrescentMoonStarIcon(
+  tint: Color,
+  size: Dp = 17.dp,
+  modifier: Modifier = Modifier
+) {
+  Canvas(modifier = modifier.size(size)) {
+    val scaleX = this.size.width / 24f
+    val scaleY = this.size.height / 24f
+    val scale = minOf(scaleX, scaleY)
+    val strokePx = 1.75f * scale
+
+    val matrix = androidx.compose.ui.graphics.Matrix().apply {
+      scale(scaleX, scaleY)
+    }
+
+    val moon = androidx.compose.ui.graphics.Path().apply {
+      addPath(CrescentMoonPath)
+      transform(matrix)
+    }
+    val starV = androidx.compose.ui.graphics.Path().apply {
+      addPath(StarVerticalPath)
+      transform(matrix)
+    }
+    val starH = androidx.compose.ui.graphics.Path().apply {
+      addPath(StarHorizontalPath)
+      transform(matrix)
+    }
+
+    val strokeStyle = Stroke(
+      width = strokePx,
+      cap = StrokeCap.Round,
+      join = StrokeJoin.Round
+    )
+
+    drawPath(path = moon, color = tint, style = strokeStyle)
+    drawPath(path = starV, color = tint, style = strokeStyle)
+    drawPath(path = starH, color = tint, style = strokeStyle)
+  }
+}
+
+/**
+ * Visible Tap-to-Cycle Crescent Moon & Star Button (`height: 36.dp`, `border-radius: 18.dp`, `padding: 0 11.dp`)
+ * displaying the 1.75px stroke Crescent Moon & Star SVG alongside the compact theme index/label
+ * (e.g., "1/6 • Ivory", "2/6 • Sapphire", ..., "6/6 • Kiswah Gold").
+ */
+@Composable
+fun CrescentThemeCyclePillButton(
+  appTheme: AppTheme,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val noorColors = LocalNoorColors.current
+  val iconTint = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+
+  Row(
+    modifier = modifier
+      .height(36.dp)
+      .clip(ThemeCyclePillShape)
+      .background(noorColors.homeSubtleSurface)
+      .border(1.dp, noorColors.cardBorder, ThemeCyclePillShape)
+      .clickable(onClick = onClick)
+      .padding(horizontal = 11.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp)
+  ) {
+    CrescentMoonStarIcon(
+      tint = iconTint,
+      size = 17.dp
+    )
+    Text(
+      text = "${appTheme.index}/6 • ${appTheme.shortName}",
+      fontFamily = OutfitFontFamily,
+      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+      color = MaterialTheme.colorScheme.onSurface,
+      fontSize = 11.5.sp,
+      maxLines = 1
+    )
+  }
+}

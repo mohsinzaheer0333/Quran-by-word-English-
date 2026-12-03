@@ -1,0 +1,136 @@
+package com.example
+
+import com.example.audio.AyahPlaybackLoopMode
+import com.example.audio.QariCatalog
+import com.example.audio.QuranAudioUrls
+import com.example.audio.WordTimingCalculator
+import com.example.model.WordTranslation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QuranAudioTimingTest {
+
+  @Test
+  fun wordAndAyahAudioUrls_formatWithThreeDigitZeroPadding() {
+    assertEquals(
+      "https://audio.qurancdn.com/wbw/001_001_001.mp3",
+      QuranAudioUrls.wordAudioUrl(1, 1, 1)
+    )
+    assertEquals(
+      "https://audio.qurancdn.com/wbw/002_255_012.mp3",
+      QuranAudioUrls.wordAudioUrl(2, 255, 12)
+    )
+    assertEquals(
+      "https://everyayah.com/data/Alafasy_128kbps/001001.mp3",
+      QuranAudioUrls.everyAyahUrl(QariCatalog.DEFAULT, 1, 1)
+    )
+    assertEquals(
+      "https://everyayah.com/data/Husary_Muallim_128kbps/114006.mp3",
+      QuranAudioUrls.everyAyahUrl(QariCatalog.byId("husary_muallim"), 114, 6)
+    )
+  }
+
+  @Test
+  fun qariCatalog_containsAll12RankedRecitersWithExpectedWordSyncFlags() {
+    assertEquals(12, QariCatalog.ALL.size)
+    QariCatalog.ALL.forEachIndexed { idx, qari ->
+      assertEquals(idx + 1, qari.rank)
+      assertFalse(qari.compactDisplayLabel.contains("#"))
+    }
+    assertEquals(7, QariCatalog.byId("alafasy").quranComId)
+    assertEquals(2, QariCatalog.byId("abdul_basit").quranComId)
+    assertEquals(3, QariCatalog.byId("sudais").quranComId)
+    assertEquals(null, QariCatalog.byId("ghamdi").quranComId)
+    assertEquals(null, QariCatalog.byId("muaiqly").quranComId)
+    assertEquals(10, QariCatalog.byId("shuraim").quranComId)
+    assertEquals(6, QariCatalog.byId("husary").quranComId)
+    assertEquals(9, QariCatalog.byId("minshawi").quranComId)
+    assertEquals(null, QariCatalog.byId("dosari").quranComId)
+    assertEquals(4, QariCatalog.byId("shatri").quranComId)
+    assertEquals(5, QariCatalog.byId("rifai").quranComId)
+    assertEquals(12, QariCatalog.byId("husary_muallim").quranComId)
+  }
+
+  @Test
+  fun playbackSpeed_cyclesThrough100_075_125() {
+    assertEquals(0.75f, QuranAudioUrls.nextSpeed(1.0f), 0.001f)
+    assertEquals(1.25f, QuranAudioUrls.nextSpeed(0.75f), 0.001f)
+    assertEquals(1.0f, QuranAudioUrls.nextSpeed(1.25f), 0.001f)
+    assertEquals("0.75x", QuranAudioUrls.formatSpeed(0.75f))
+    assertEquals("1.0x", QuranAudioUrls.formatSpeed(1.0f))
+    assertEquals("1.25x", QuranAudioUrls.formatSpeed(1.25f))
+  }
+
+  @Test
+  fun playbackLoopModes_matchExpectedLabelsAndStatusDescriptions() {
+    val modes = AyahPlaybackLoopMode.values()
+    assertEquals(3, modes.size)
+    assertEquals("Ayat Once", modes[0].label)
+    assertEquals("Plays selected Ayah once", modes[0].description)
+    assertEquals("Ayat Repeat", modes[1].label)
+    assertEquals("Repeats same Ayah continuously", modes[1].description)
+    assertEquals("Ayat Auto-Next", modes[2].label)
+    assertEquals("Auto-advances to next Ayah", modes[2].description)
+  }
+
+  @Test
+  fun cleanEnglishForTts_stripsParenthesesAndBrackets() {
+    assertEquals("In the name", QuranAudioUrls.cleanEnglishForTts("In (the) name"))
+    assertEquals("All praise", QuranAudioUrls.cleanEnglishForTts("[All]   praise"))
+  }
+
+  @Test
+  fun parseChapterTimestampsJson_normalizesRelativeToTimestampFrom() {
+    val sampleJson = """
+      {
+        "audio_file": {
+          "timestamps": [
+            {
+              "verse_key": "1:2",
+              "timestamp_from": 5000,
+              "timestamp_to": 9000,
+              "segments": [
+                [1, 5000, 6000],
+                [2, 6000, 7000],
+                [3, 7000, 8000],
+                [4, 8000, 9000]
+              ]
+            }
+          ]
+        }
+      }
+    """.trimIndent()
+
+    val parsed = WordTimingCalculator.parseChapterTimestampsJson(sampleJson)
+    val segments = parsed["1:2"]
+    assertNotNull(segments)
+    assertEquals(4, segments!!.size)
+    assertEquals(0L, segments[0].startMs)
+    assertEquals(1000L, segments[0].endMs)
+    assertEquals(4000L, segments[0].verseDurationMs)
+    assertEquals(1, WordTimingCalculator.findActiveWordPositionByMs(segments, 400L, 4000L))
+    assertEquals(2, WordTimingCalculator.findActiveWordPositionByMs(segments, 1400L, 4000L))
+    assertEquals(3, WordTimingCalculator.findActiveWordPositionByMs(segments, 2400L, 4000L))
+    assertEquals(4, WordTimingCalculator.findActiveWordPositionByMs(segments, 3500L, 4000L))
+  }
+
+  @Test
+  fun phoneticFallbackSegments_coverFullDurationMonotonically() {
+    val words = listOf(
+      WordTranslation(1, 1, "بِسْمِ", "In the name"),
+      WordTranslation(2, 2, "ٱللَّهِ", "of Allah"),
+      WordTranslation(3, 3, "ٱلرَّحْمَـٰنِ", "the Most Gracious"),
+      WordTranslation(4, 4, "ٱلرَّحِيمِ", "the Most Merciful")
+    )
+    val segments = WordTimingCalculator.buildPhoneticFallbackSegments(words)
+    assertEquals(4, segments.size)
+    for (i in 0 until segments.lastIndex) {
+      assertTrue(segments[i].endFraction <= segments[i + 1].startFraction + 0.0001f)
+    }
+    assertEquals(1, WordTimingCalculator.findActiveWordPosition(segments, 0.0f))
+    assertEquals(4, WordTimingCalculator.findActiveWordPosition(segments, 0.99f))
+  }
+}

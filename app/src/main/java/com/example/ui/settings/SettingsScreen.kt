@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material3.Card
@@ -36,14 +38,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -51,14 +59,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.graphics.Color
+import com.example.audio.QuranAudioUrls
 import com.example.data.repository.PreferencesRepository
 import com.example.model.MushafScript
 import com.example.model.ReadingMode
 import com.example.model.ThemeMode
+import com.example.model.WordTranslation
+import com.example.ui.reader.components.WordCard
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.lineHeightMultiplier
 import com.example.ui.theme.quranFontFamily
+import com.example.ui.theme.quranFontWeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,12 +84,28 @@ fun SettingsScreen(
     onNavigateBack()
   }
 
+  val appTheme by preferencesRepository.appTheme.collectAsStateWithLifecycle()
   val themeMode by preferencesRepository.themeMode.collectAsStateWithLifecycle()
   val readingMode by preferencesRepository.readingMode.collectAsStateWithLifecycle()
   val arabicFontSize by preferencesRepository.arabicFontSize.collectAsStateWithLifecycle()
   val translationFontSize by preferencesRepository.translationFontSize.collectAsStateWithLifecycle()
   val autoScrollSpeed by preferencesRepository.autoScrollSpeed.collectAsStateWithLifecycle()
   val mushafScript by preferencesRepository.mushafScript.collectAsStateWithLifecycle()
+  val showWordTransliteration by preferencesRepository.showWordTransliteration.collectAsStateWithLifecycle()
+  val speakEnglishAfterWord by preferencesRepository.speakEnglishAfterWord.collectAsStateWithLifecycle()
+  val audioPlaybackSpeed by preferencesRepository.audioPlaybackSpeed.collectAsStateWithLifecycle()
+
+  val previewWord = remember {
+    WordTranslation(
+      id = 1,
+      position = 1,
+      arabic = "بِسْمِ",
+      arabicIndopak = "بِسۡمِ",
+      english = "In the name",
+      transliteration = "Bis'mi"
+    )
+  }
+  var previewWordSelected by remember { mutableStateOf(false) }
 
   val noorColors = LocalNoorColors.current
 
@@ -134,34 +162,37 @@ fun SettingsScreen(
         .padding(horizontal = 16.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-      // Theme Preference Card
+      // Theme Preference Card (6-Theme System: 3 Light + 3 Dark)
       SettingsGroup(
-        title = "APPEARANCE",
+        title = "APPEARANCE • 6 THEMES",
         icon = Icons.Default.LightMode
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          ThemeMode.values().forEach { mode ->
-            FilterChip(
-              selected = themeMode == mode,
-              onClick = { preferencesRepository.setThemeMode(mode) },
-              label = {
-                Text(
-                  text = when (mode) {
-                    ThemeMode.LIGHT -> "Light"
-                    ThemeMode.DARK -> "Dark"
-                    ThemeMode.SYSTEM -> "System"
-                  }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          com.example.model.AppTheme.entries.chunked(2).forEach { rowThemes ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              rowThemes.forEach { theme ->
+                FilterChip(
+                  selected = appTheme == theme,
+                  onClick = { preferencesRepository.setAppTheme(theme) },
+                  label = {
+                    Text(
+                      text = "${theme.index}. ${theme.displayName}",
+                      maxLines = 1
+                    )
+                  },
+                  colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                  ),
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("theme_chip_${theme.index}")
                 )
-              },
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-              ),
-              modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}")
-            )
+              }
+            }
           }
         }
       }
@@ -185,6 +216,173 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
+        }
+      }
+
+      // Word Transliteration (Pronunciation) + Live Preview Card
+      SettingsGroup(
+        title = "WORD TRANSLITERATION",
+        icon = Icons.Default.RecordVoiceOver
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+            ) {
+              Text(
+                text = "Word Transliteration (Pronunciation)",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = "Show phonetic pronunciation (e.g., Bis'mi) inside each word card.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = showWordTransliteration,
+              onCheckedChange = { preferencesRepository.setShowWordTransliteration(it) },
+              colors = SwitchDefaults.colors(
+                checkedThumbColor = if (noorColors.isDark) noorColors.outerContainerStart else MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = if (noorColors.isDark) noorColors.primaryGold else MaterialTheme.colorScheme.primary
+              ),
+              modifier = Modifier.testTag("settings_transliteration_switch")
+            )
+          }
+
+          // Live Preview Box directly below the toggle
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(
+                if (noorColors.isDark) noorColors.innerCardBackground.copy(alpha = 0.7f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+              )
+              .border(
+                width = 1.dp,
+                color = noorColors.cardBorder,
+                shape = RoundedCornerShape(12.dp)
+              )
+              .padding(horizontal = 14.dp, vertical = 12.dp)
+              .testTag("settings_transliteration_preview"),
+            horizontalAlignment = Alignment.CenterHorizontally
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "LIVE PREVIEW",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  letterSpacing = 1.sp,
+                  fontWeight = FontWeight.Bold
+                ),
+                color = noorColors.mutedText
+              )
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(noorColors.badgeBackground)
+                  .border(1.dp, noorColors.badgeBorder, RoundedCornerShape(6.dp))
+                  .padding(horizontal = 8.dp, vertical = 2.dp)
+              ) {
+                Text(
+                  text = if (showWordTransliteration) "Transliteration ON" else "Transliteration OFF",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                  color = noorColors.badgeText
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            WordCard(
+              word = previewWord,
+              arabicFontSize = (23f + (arabicFontSize - 32f) * 0.45f).coerceIn(19f, 30f),
+              translationFontSize = 11f,
+              mushafScript = mushafScript,
+              showTransliteration = showWordTransliteration,
+              isSelected = previewWordSelected,
+              onClick = { previewWordSelected = !previewWordSelected }
+            )
+          }
+        }
+      }
+
+      // Audio & Recitation Card (Speak English Meaning After Word + Default Speed)
+      SettingsGroup(
+        title = "AUDIO & RECITATION",
+        icon = Icons.AutoMirrored.Filled.VolumeUp
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+            ) {
+              Text(
+                text = "Speak English Meaning After Word",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = "Use Text-to-Speech to announce the English meaning right after a tapped Arabic word finishes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = speakEnglishAfterWord,
+              onCheckedChange = { preferencesRepository.setSpeakEnglishAfterWord(it) },
+              colors = SwitchDefaults.colors(
+                checkedThumbColor = if (noorColors.isDark) noorColors.outerContainerStart else MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = if (noorColors.isDark) noorColors.primaryGold else MaterialTheme.colorScheme.primary
+              ),
+              modifier = Modifier.testTag("settings_speak_english_switch")
+            )
+          }
+
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = "Default Recitation Speed",
+              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              QuranAudioUrls.SUPPORTED_SPEEDS.forEach { speed ->
+                val isSelected = kotlin.math.abs(audioPlaybackSpeed - speed) < 0.05f
+                FilterChip(
+                  selected = isSelected,
+                  onClick = { preferencesRepository.setAudioPlaybackSpeed(speed) },
+                  label = { Text(QuranAudioUrls.formatSpeed(speed)) },
+                  colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                  ),
+                  modifier = Modifier.testTag("settings_speed_chip_${QuranAudioUrls.formatSpeed(speed)}")
+                )
+              }
+            }
+          }
         }
       }
 
@@ -240,6 +438,7 @@ fun SettingsScreen(
                   "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
                 },
                 fontFamily = mushafScript.quranFontFamily(),
+                fontWeight = mushafScript.quranFontWeight(),
                 fontSize = arabicFontSize.sp,
                 lineHeight = (arabicFontSize * mushafScript.lineHeightMultiplier()).sp,
                 color = if (noorColors.isDark) noorColors.fullAyahArabicText else MaterialTheme.colorScheme.primary,
@@ -289,8 +488,9 @@ fun SettingsScreen(
             ) {
               Text(
                 text = "In the name of Allah, the Entirely Merciful, the Especially Merciful.",
-                fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                fontFamily = MerriweatherFontFamily,
                 fontSize = translationFontSize.sp,
+                lineHeight = (translationFontSize * 1.55f).sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -316,13 +516,13 @@ fun SettingsScreen(
               color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-              text = "Speed ${autoScrollSpeed.toInt()} / 10 • ${
+              text = "${autoScrollSpeed.toInt()}x • ${
                 when (autoScrollSpeed.toInt()) {
-                  in 1..2 -> "Very Slow"
-                  in 3..4 -> "Slow"
-                  in 5..6 -> "Normal"
-                  in 7..8 -> "Fast"
-                  else -> "Very Fast"
+                  1 -> "Gentle"
+                  2 -> "Relaxed"
+                  3 -> "Moderate"
+                  4 -> "Brisk"
+                  else -> "Fast"
                 }
               }",
               style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -330,10 +530,10 @@ fun SettingsScreen(
             )
           }
           Slider(
-            value = autoScrollSpeed,
+            value = autoScrollSpeed.coerceIn(1.0f, 5.0f),
             onValueChange = { preferencesRepository.setAutoScrollSpeed(it) },
-            valueRange = 1.0f..10.0f,
-            steps = 8,
+            valueRange = 1.0f..5.0f,
+            steps = 3,
             modifier = Modifier.testTag("settings_auto_scroll_slider")
           )
         }

@@ -49,6 +49,7 @@ import com.example.model.MushafToken
 import com.example.model.SurahInfo
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.quranFontFamily
+import com.example.ui.theme.quranFontWeight
 
 private val CreamPaperBg = Color(0xFFFFFDF7)
 private val CreamOuterBg = Color(0xFFF5EFE0)
@@ -60,7 +61,7 @@ private val CreamBannerBg = Color(0x1AC9A227)
 
 private val NavyPaperBg = Color(0xFF071222)
 private val NavyOuterBg = Color(0xFF040B16)
-private val NavyInk = Color(0xFFFFFDF7)
+private val NavyInk = Color(0xFFEAE3D2)
 private val NavyRule = Color(0xFF152946)
 private val NavyGoldBorder = Color(0xFFD9AE4E)
 private val NavyGoldMarker = Color(0xFFF2D98D)
@@ -99,6 +100,7 @@ fun MushafPageCanvas(
   val primarySurah = surahsByNumber[page.primarySurahNumber]
   val juzInfo = juzByNumber[page.juzNumber]
   val fontFamily = script.quranFontFamily()
+  val fontWeight = script.quranFontWeight()
 
   Box(
     modifier = modifier
@@ -310,6 +312,7 @@ fun MushafPageCanvas(
                           Text(
                             text = coloredBismillah,
                             fontFamily = fontFamily,
+                            fontWeight = fontWeight,
                             fontSize = (baseFontSizeSp * 0.92f).sp,
                             color = inkColor,
                             maxLines = 1,
@@ -321,6 +324,7 @@ fun MushafPageCanvas(
                           Text(
                             text = bismillahText,
                             fontFamily = fontFamily,
+                            fontWeight = fontWeight,
                             fontSize = (baseFontSizeSp * 0.92f).sp,
                             color = inkColor,
                             maxLines = 1,
@@ -337,6 +341,7 @@ fun MushafPageCanvas(
                           maxWidthPx = textAreaWidthPx,
                           baseFontSizeSp = baseFontSizeSp,
                           fontFamily = fontFamily,
+                          fontWeight = fontWeight,
                           inkColor = inkColor,
                           markerColor = goldMarker,
                           tajweedEnabled = tajweedEnabled,
@@ -461,6 +466,7 @@ private fun MushafJustifiedLine(
   maxWidthPx: Float,
   baseFontSizeSp: Float,
   fontFamily: FontFamily,
+  fontWeight: FontWeight,
   inkColor: Color,
   markerColor: Color,
   tajweedEnabled: Boolean,
@@ -474,12 +480,12 @@ private fun MushafJustifiedLine(
   val minWordGapPx = with(density) { 2.5.dp.toPx() }
 
   // Compute exact auto-fitted font size & whether line should be justified or centered
-  val layoutResult = remember(tokens, maxWidthPx, baseFontSizeSp, fontFamily) {
+  val layoutResult = remember(tokens, maxWidthPx, baseFontSizeSp, fontFamily, fontWeight) {
     fun measureLineWidth(fontSp: Float): Float {
       val wordStyle = TextStyle(
         fontFamily = fontFamily,
         fontSize = fontSp.sp,
-        fontWeight = FontWeight.Normal
+        fontWeight = fontWeight
       )
       val markerStyle = TextStyle(
         fontFamily = AmiriFontFamily,
@@ -564,7 +570,7 @@ private fun MushafJustifiedLine(
                 text = colored,
                 fontFamily = fontFamily,
                 fontSize = fittedSp.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = fontWeight,
                 color = inkColor,
                 maxLines = 1,
                 softWrap = false
@@ -574,7 +580,7 @@ private fun MushafJustifiedLine(
                 text = token.text,
                 fontFamily = fontFamily,
                 fontSize = fittedSp.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = fontWeight,
                 color = inkColor,
                 maxLines = 1,
                 softWrap = false

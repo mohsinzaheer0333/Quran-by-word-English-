@@ -1,5 +1,6 @@
 package com.example.ui.home.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,20 +23,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.SurahInfo
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.OutfitFontFamily
 
 private val SurahCardShape = RoundedCornerShape(18.dp)
-private val SurahMedallionShape = RoundedCornerShape(12.dp)
-private val SurahBadgeShape = RoundedCornerShape(4.dp)
+private val SurahMetaBadgeShape = RoundedCornerShape(6.dp)
 
 @Composable
 fun SurahCard(
@@ -55,9 +63,9 @@ fun SurahCard(
       .clickable { onClick() },
     shape = SurahCardShape,
     colors = CardDefaults.cardColors(
-      containerColor = noorColors.innerCardBackground
+      containerColor = MaterialTheme.colorScheme.surface
     ),
-    elevation = CardDefaults.cardElevation(defaultElevation = if (noorColors.isDark) 0.dp else 1.5.dp)
+    elevation = CardDefaults.cardElevation(defaultElevation = if (noorColors.isDark) 0.dp else 1.dp)
   ) {
     Box(
       modifier = Modifier
@@ -67,32 +75,17 @@ fun SurahCard(
           color = noorColors.cardBorder,
           shape = SurahCardShape
         )
-        .padding(14.dp)
+        .padding(horizontal = 14.dp, vertical = 13.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Surah Number Medallion
-        Box(
-          modifier = Modifier
-            .size(46.dp)
-            .clip(SurahMedallionShape)
-            .background(noorColors.badgeBackground)
-            .border(
-              width = 1.dp,
-              color = if (noorColors.isDark) noorColors.badgeBorder else MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-              shape = SurahMedallionShape
-            ),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = "${surah.number}",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = noorColors.badgeText
-          )
-        }
+        // Islamic 8-Point Star Badge (Rub el Hizb) with Surah number
+        IslamicStarNumberBadge(
+          numberText = "${surah.number}",
+          size = 46.dp
+        )
 
         Spacer(modifier = Modifier.width(14.dp))
 
@@ -100,7 +93,11 @@ fun SurahCard(
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = surah.nameSimple,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            fontFamily = OutfitFontFamily,
+            style = MaterialTheme.typography.titleMedium.copy(
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.5.sp
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -112,6 +109,7 @@ fun SurahCard(
           ) {
             Text(
               text = placeLabel,
+              fontFamily = OutfitFontFamily,
               style = MaterialTheme.typography.bodySmall,
               color = noorColors.mutedText
             )
@@ -122,24 +120,16 @@ fun SurahCard(
             )
             Box(
               modifier = Modifier
-                .clip(SurahBadgeShape)
-                .background(
-                  if (noorColors.isDark) noorColors.badgeBackground else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                )
-                .then(
-                  if (noorColors.isDark) {
-                    Modifier.border(1.dp, noorColors.badgeBorder, SurahBadgeShape)
-                  } else {
-                    Modifier
-                  }
-                )
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .clip(SurahMetaBadgeShape)
+                .background(noorColors.homeSubtleSurface)
+                .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
               Text(
                 text = "${surah.versesCount} Ayahs",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (noorColors.isDark) noorColors.badgeText else MaterialTheme.colorScheme.primary,
-                fontSize = 10.sp
+                fontFamily = OutfitFontFamily,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+                fontSize = 10.5.sp
               )
             }
           }
@@ -147,17 +137,126 @@ fun SurahCard(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Surah Arabic Name
+        // Authentic Arabic Calligraphy on the right
         Text(
           text = surah.nameArabic,
           fontFamily = AmiriFontFamily,
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
-          color = noorColors.juzArabicNameText,
+          color = if (noorColors.isDark) noorColors.fullAyahArabicText else noorColors.emeraldAccent,
           textAlign = TextAlign.End,
-          modifier = Modifier.padding(end = 4.dp)
+          modifier = Modifier.padding(end = 2.dp)
         )
       }
+    }
+  }
+}
+
+/**
+ * Custom-drawn 8-point Islamic geometric star badge (Rub el Hizb) with centered numeral.
+ */
+@Composable
+internal fun IslamicStarNumberBadge(
+  numberText: String,
+  subtitle: String? = null,
+  size: Dp = 46.dp,
+  modifier: Modifier = Modifier
+) {
+  val noorColors = LocalNoorColors.current
+  val fillColor = if (noorColors.isDark) {
+    noorColors.primaryGold.copy(alpha = 0.12f)
+  } else {
+    noorColors.homeSubtleSurface
+  }
+  val strokeColor = if (noorColors.isDark) {
+    noorColors.primaryGold.copy(alpha = 0.72f)
+  } else {
+    noorColors.primaryGold.copy(alpha = 0.85f)
+  }
+  val numberColor = if (noorColors.isDark) {
+    noorColors.lightGold
+  } else {
+    noorColors.emeraldAccent
+  }
+
+  Box(
+    modifier = modifier.size(size),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(modifier = Modifier.matchParentSize()) {
+      val side = this.size.minDimension * 0.66f
+      val topLeft = Offset((this.size.width - side) / 2f, (this.size.height - side) / 2f)
+      val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+      val stroke = Stroke(width = 1.25.dp.toPx())
+
+      // Square 1 (0 deg) fill + stroke
+      drawRoundRect(
+        color = fillColor,
+        topLeft = topLeft,
+        size = Size(side, side),
+        cornerRadius = corner
+      )
+      // Square 2 (45 deg) fill
+      rotate(degrees = 45f) {
+        drawRoundRect(
+          color = fillColor,
+          topLeft = topLeft,
+          size = Size(side, side),
+          cornerRadius = corner
+        )
+      }
+      // Crisp gold outline on both rotated squares
+      drawRoundRect(
+        color = strokeColor,
+        topLeft = topLeft,
+        size = Size(side, side),
+        cornerRadius = corner,
+        style = stroke
+      )
+      rotate(degrees = 45f) {
+        drawRoundRect(
+          color = strokeColor,
+          topLeft = topLeft,
+          size = Size(side, side),
+          cornerRadius = corner,
+          style = stroke
+        )
+      }
+      // Subtle center tint circle to ensure numeral legibility
+      drawCircle(
+        color = if (noorColors.isDark) Color(0xFF131C26).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.55f),
+        radius = side * 0.38f
+      )
+    }
+
+    if (subtitle != null) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+          text = subtitle,
+          fontFamily = OutfitFontFamily,
+          fontSize = 7.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = noorColors.primaryGold,
+          lineHeight = 8.sp
+        )
+        Text(
+          text = numberText,
+          fontFamily = OutfitFontFamily,
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Bold,
+          color = numberColor,
+          lineHeight = 14.sp
+        )
+      }
+    } else {
+      Text(
+        text = numberText,
+        fontFamily = OutfitFontFamily,
+        fontSize = if (numberText.length >= 3) 12.sp else 13.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = numberColor,
+        maxLines = 1
+      )
     }
   }
 }
