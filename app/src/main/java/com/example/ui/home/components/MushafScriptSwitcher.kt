@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.MushafScript
@@ -46,13 +47,17 @@ import com.example.ui.theme.KfgqpcUthmanicFontFamily
 import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.OutfitFontFamily
 
-private val ScriptCardShape = RoundedCornerShape(18.dp)
-private val PreviewWellShape = RoundedCornerShape(12.dp)
+private val ScriptCardShape = RoundedCornerShape(14.dp)
+private val PreviewWellShape = RoundedCornerShape(9.dp)
 
 /**
- * Visual Dual Script Switcher rendered on the Main Home Screen:
- * Two side-by-side preview cards displaying live Arabic calligraphy samples
- * in official KFGQPCUthmanic and IndoPakMushaf fonts.
+ * Compact 2-column Mushaf Script Selector Cards (Uthmani & Indo-Pak):
+ * - 14.dp corner radius, 7.dp padding
+ * - Top inner preview box: 40.dp height, 9.dp radius
+ *   - Left: بِسْمِ ٱللَّهِ in Uthmani font (20.sp)
+ *   - Right: بِسْمِ اللّٰهِ in Indo-Pak Nastaliq/Naskh font (21.sp, bold)
+ * - Single-line compact footer (7.dp top padding) with label (13.sp medium)
+ *   and right 20.dp circular radio checkmark badge.
  */
 @Composable
 fun MushafScriptSwitcher(
@@ -60,81 +65,47 @@ fun MushafScriptSwitcher(
   onSelectScript: (MushafScript) -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val noorColors = LocalNoorColors.current
-
-  Column(
+  Row(
     modifier = modifier
       .fillMaxWidth()
-      .testTag("mushaf_script_switcher")
+      .testTag("mushaf_script_switcher"),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.Top
   ) {
-    Row(
+    CompactScriptCard(
+      label = "Uthmani",
+      arabicSample = "بِسْمِ ٱللَّهِ",
+      sampleFontFamily = KfgqpcUthmanicFontFamily,
+      sampleFontSize = 20.sp,
+      sampleFontWeight = FontWeight.Normal,
+      isSelected = selectedScript == MushafScript.UTHMANI,
+      onClick = { onSelectScript(MushafScript.UTHMANI) },
       modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 2.dp, vertical = 2.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Text(
-        text = "MUSHAF SCRIPT",
-        fontFamily = OutfitFontFamily,
-        style = MaterialTheme.typography.labelSmall.copy(
-          letterSpacing = 1.1.sp,
-          fontWeight = FontWeight.Bold
-        ),
-        color = noorColors.mutedText,
-        fontSize = 10.5.sp
-      )
-      Text(
-        text = if (selectedScript == MushafScript.INDOPAK) "Indo-Pak Active" else "Madinah Active",
-        fontFamily = OutfitFontFamily,
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
-        fontSize = 11.sp
-      )
-    }
+        .weight(1f)
+        .testTag("script_tab_uthmani")
+    )
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalAlignment = Alignment.Top
-    ) {
-      ScriptPreviewCard(
-        title = "Madinah",
-        subtitle = "Uthmani Hafs",
-        arabicSample = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ",
-        sampleFontFamily = KfgqpcUthmanicFontFamily,
-        sampleFontWeight = FontWeight.Normal,
-        isSelected = selectedScript == MushafScript.UTHMANI,
-        onClick = { onSelectScript(MushafScript.UTHMANI) },
-        modifier = Modifier
-          .weight(1f)
-          .testTag("script_tab_uthmani")
-      )
-
-      ScriptPreviewCard(
-        title = "Indo-Pak",
-        subtitle = "16-Line Mushaf",
-        arabicSample = "بِسْمِ اللّٰهِ الرَّحْمٰنِ",
-        sampleFontFamily = IndoPakMushafFontFamily,
-        sampleFontWeight = FontWeight.Bold,
-        isSelected = selectedScript == MushafScript.INDOPAK,
-        onClick = { onSelectScript(MushafScript.INDOPAK) },
-        modifier = Modifier
-          .weight(1f)
-          .testTag("script_tab_indopak")
-      )
-    }
+    CompactScriptCard(
+      label = "Indo-Pak",
+      arabicSample = "بِسْمِ اللّٰهِ",
+      sampleFontFamily = IndoPakMushafFontFamily,
+      sampleFontSize = 21.sp,
+      sampleFontWeight = FontWeight.Bold,
+      isSelected = selectedScript == MushafScript.INDOPAK,
+      onClick = { onSelectScript(MushafScript.INDOPAK) },
+      modifier = Modifier
+        .weight(1f)
+        .testTag("script_tab_indopak")
+    )
   }
 }
 
 @Composable
-private fun ScriptPreviewCard(
-  title: String,
-  subtitle: String,
+private fun CompactScriptCard(
+  label: String,
   arabicSample: String,
   sampleFontFamily: FontFamily,
+  sampleFontSize: TextUnit,
   sampleFontWeight: FontWeight,
   isSelected: Boolean,
   onClick: () -> Unit,
@@ -144,10 +115,10 @@ private fun ScriptPreviewCard(
   val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
 
   val cardBg by animateColorAsState(
-    targetValue = when {
-      isSelected && noorColors.isDark -> noorColors.primaryGold.copy(alpha = 0.08f)
-      isSelected -> MaterialTheme.colorScheme.surface
-      else -> MaterialTheme.colorScheme.surface
+    targetValue = if (isSelected && noorColors.isDark) {
+      noorColors.primaryGold.copy(alpha = 0.08f)
+    } else {
+      MaterialTheme.colorScheme.surface
     },
     animationSpec = tween(180),
     label = "script_card_bg"
@@ -180,25 +151,25 @@ private fun ScriptPreviewCard(
       )
       .semantics { selected = isSelected }
       .clickable(role = Role.Tab, onClick = onClick)
-      .padding(11.dp)
+      .padding(7.dp)
   ) {
-    // Live Arabic Sample Preview Well
+    // Top inner preview box (40.dp height, 9.dp radius)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(54.dp)
+          .height(40.dp)
           .clip(PreviewWellShape)
           .background(previewWellBg)
-          .padding(horizontal = 8.dp),
+          .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
       ) {
         Text(
           text = arabicSample,
           fontFamily = sampleFontFamily,
           fontWeight = sampleFontWeight,
-          fontSize = 19.sp,
-          lineHeight = 36.sp,
+          fontSize = sampleFontSize,
+          lineHeight = 30.sp,
           color = if (isSelected) {
             if (noorColors.isDark) noorColors.fullAyahArabicText else noorColors.emeraldAccent
           } else {
@@ -211,36 +182,26 @@ private fun ScriptPreviewCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(9.dp))
+    Spacer(modifier = Modifier.height(7.dp))
 
-    // Label + Active Check Indicator
+    // Single-line compact footer: left label (13.sp medium) + right 20.dp circular radio checkmark badge
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 3.dp, vertical = 1.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = title,
-          fontFamily = OutfitFontFamily,
-          style = MaterialTheme.typography.labelLarge.copy(
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.5.sp
-          ),
-          color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-        Text(
-          text = subtitle,
-          fontFamily = OutfitFontFamily,
-          style = MaterialTheme.typography.labelSmall,
-          color = noorColors.mutedText,
-          fontSize = 10.5.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
+      Text(
+        text = label,
+        fontFamily = OutfitFontFamily,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f)
+      )
 
       Box(
         modifier = Modifier
@@ -257,8 +218,8 @@ private fun ScriptPreviewCard(
         if (isSelected) {
           Icon(
             imageVector = Icons.Default.Check,
-            contentDescription = "$title Selected",
-            tint = if (noorColors.isDark) Color(0xFF0B1117) else Color.White,
+            contentDescription = "$label Selected",
+            tint = if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White,
             modifier = Modifier.size(13.dp)
           )
         }

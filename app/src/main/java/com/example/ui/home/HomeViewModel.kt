@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 enum class HomeTab(val label: String) {
   SURAH("Surah"),
@@ -96,9 +95,6 @@ class HomeViewModel(
   private val _filterQuery = MutableStateFlow("")
   val filterQuery: StateFlow<String> = _filterQuery.asStateFlow()
 
-  private val _dailyVerse = MutableStateFlow(DEFAULT_DAILY_VERSE)
-  val dailyVerse: StateFlow<Ayah> = _dailyVerse.asStateFlow()
-
   // Full Quran keyword search state (Search tab)
   private val _searchQuery = MutableStateFlow("")
   val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -125,14 +121,6 @@ class HomeViewModel(
   init {
     viewModelScope.launch {
       _surahList.value = quranRepository.getAllSurahs()
-    }
-    viewModelScope.launch {
-      val dayOfYear = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-      val (surahNum, ayahNum) = DAILY_VERSE_REFS[dayOfYear % DAILY_VERSE_REFS.size]
-      val loaded = quranRepository.getAyah(surahNum, ayahNum)
-      if (loaded != null) {
-        _dailyVerse.value = loaded
-      }
     }
     viewModelScope.launch {
       preferencesRepository.mushafScript.collect { script ->
@@ -340,34 +328,5 @@ class HomeViewModel(
   fun adjustArabicFontSize(delta: Float) {
     val next = (preferencesRepository.arabicFontSize.value + delta).coerceIn(22f, 44f)
     preferencesRepository.setArabicFontSize(next)
-  }
-
-  companion object {
-    private val DAILY_VERSE_REFS = listOf(
-      94 to 5,
-      94 to 6,
-      2 to 152,
-      13 to 28,
-      2 to 286,
-      3 to 139,
-      65 to 3,
-      2 to 186,
-      16 to 97,
-      39 to 53,
-      93 to 5,
-      14 to 7
-    )
-
-    private val DEFAULT_DAILY_VERSE = Ayah(
-      surahNumber = 94,
-      ayahNumber = 5,
-      surahNameArabic = "الشرح",
-      surahNameEnglish = "Ash-Sharh",
-      juzNumber = 30,
-      arabicText = "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
-      arabicTextIndopak = "فَاِنَّ مَعَ الْعُسْرِ يُسْرًا",
-      englishTranslation = "For indeed, with hardship [will be] ease.",
-      words = emptyList()
-    )
   }
 }

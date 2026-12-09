@@ -1,10 +1,5 @@
 package com.example.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,19 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -51,24 +37,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
 import com.example.ui.brand.AppIconView
 import com.example.ui.home.components.ContinueReadingCard
-import com.example.ui.home.components.DailyVerseCard
 import com.example.ui.home.components.FindAyahDialog
 import com.example.ui.home.components.HomeBottomNavBar
 import com.example.ui.home.components.JuzCard
 import com.example.ui.home.components.MushafScriptSwitcher
-import com.example.ui.home.components.QuickActionRow
 import com.example.ui.home.components.SettingsBottomSheetDrawer
-import com.example.ui.home.components.SmartAyahJumpBanner
-import com.example.ui.home.components.SmartAyahJumpMatch
-import com.example.ui.home.components.SmartAyahJumpParser
 import com.example.ui.home.components.SurahCard
 import com.example.ui.home.tabs.BookmarksTabContent
 import com.example.ui.home.tabs.MushafTabContent
@@ -89,8 +71,6 @@ fun HomeScreen(
   val mushafScript by viewModel.mushafScript.collectAsStateWithLifecycle()
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
   val surahList by viewModel.surahList.collectAsStateWithLifecycle()
-  val filterQuery by viewModel.filterQuery.collectAsStateWithLifecycle()
-  val dailyVerse by viewModel.dailyVerse.collectAsStateWithLifecycle()
   val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
   val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
   val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
@@ -109,37 +89,8 @@ fun HomeScreen(
   var showFindAyahDialog by remember { mutableStateOf(false) }
   var showSettingsDrawer by remember { mutableStateOf(false) }
 
-  val smartJumpMatch = remember(filterQuery, surahList) {
-    SmartAyahJumpParser.parse(filterQuery, surahList)
-  }
-
-  val filteredSurahs = remember(surahList, filterQuery, smartJumpMatch) {
-    val q = filterQuery.trim().lowercase()
-    when {
-      q.isEmpty() -> surahList
-      smartJumpMatch is SmartAyahJumpMatch.Valid ->
-        surahList.filter { it.number == smartJumpMatch.surahNumber }
-      smartJumpMatch is SmartAyahJumpMatch.OutOfRange ->
-        surahList.filter { it.number == smartJumpMatch.surahNumber }
-      else -> surahList.filter {
-        it.nameSimple.lowercase().contains(q) ||
-          it.nameArabic.contains(q) ||
-          it.number.toString() == q ||
-          it.revelationPlace.lowercase().contains(q)
-      }
-    }
-  }
-
-  val filteredJuzList = remember(viewModel.juzList, filterQuery) {
-    val q = filterQuery.trim().lowercase()
-    if (q.isEmpty()) viewModel.juzList
-    else viewModel.juzList.filter {
-      it.transliteration.lowercase().contains(q) ||
-        it.arabicName.contains(q) ||
-        it.startSurahName.lowercase().contains(q) ||
-        it.endSurahName.lowercase().contains(q) ||
-        it.number.toString() == q
-    }
+  val lastReadSurahTotalAyahs = remember(surahList, lastRead.surahNumber) {
+    surahList.firstOrNull { it.number == lastRead.surahNumber }?.versesCount ?: 7
   }
 
   Scaffold(
@@ -174,19 +125,21 @@ fun HomeScreen(
             top = 14.dp,
             bottom = innerPadding.calculateBottomPadding() + 18.dp
           ),
-          verticalArrangement = Arrangement.spacedBy(14.dp)
+          verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          // 1. Luxury Emerald "Continue Reading" Hero Card
+          // 1. Sleek 84.dp "Continue Reading" Card with Circular Progress Ring
           item(key = "continue_reading_card") {
             ContinueReadingCard(
               lastRead = lastRead,
+              totalAyahsInSurah = lastReadSurahTotalAyahs,
+              mushafScript = mushafScript,
               onContinueClick = {
                 onOpenSurah(lastRead.surahNumber, (lastRead.ayahNumber - 1).coerceAtLeast(0))
               }
             )
           }
 
-          // 2. Visual Dual Script Switcher (IndoPakMushaf & KFGQPCUthmanic live samples)
+          // 2. Compact 2-Column Mushaf Script Switcher (Uthmani & Indo-Pak)
           item(key = "mushaf_script_switcher") {
             MushafScriptSwitcher(
               selectedScript = mushafScript,
@@ -194,105 +147,10 @@ fun HomeScreen(
             )
           }
 
-          // 3. Daily Verse Card (Active script Arabic + clean English translation)
-          item(key = "daily_verse_card") {
-            DailyVerseCard(
-              ayah = dailyVerse,
-              mushafScript = mushafScript,
-              onClick = {
-                onOpenSurah(dailyVerse.surahNumber, (dailyVerse.ayahNumber - 1).coerceAtLeast(0))
-              }
-            )
-          }
-
-          // 4. 2-Column Quick Action Row: Find Ayah & My Notes
-          item(key = "quick_action_row") {
-            QuickActionRow(
-              notesCount = allNotes.size,
-              onFindAyahClick = { showFindAyahDialog = true },
-              onMyNotesClick = onOpenNotes
-            )
-          }
-
-          // 5. Unified Search & Smart Ayah Jump Bar (e.g., Surah name, number, or "2:255")
-          item(key = "home_filter_bar") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              OutlinedTextField(
-                value = filterQuery,
-                onValueChange = { viewModel.updateFilterQuery(it) },
-                placeholder = {
-                  Text(
-                    text = if (selectedTab == HomeTab.SURAH) {
-                      "Search Surah or jump (e.g. 2:255)..."
-                    } else {
-                      "Search Parah or jump (e.g. 2:255)..."
-                    },
-                    fontFamily = OutfitFontFamily,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = noorColors.mutedText
-                  )
-                },
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
-                  )
-                },
-                trailingIcon = {
-                  if (filterQuery.isNotEmpty()) {
-                    IconButton(
-                      onClick = { viewModel.updateFilterQuery("") },
-                      modifier = Modifier.testTag("home_filter_clear_button")
-                    ) {
-                      Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Clear filter",
-                        tint = noorColors.mutedText
-                      )
-                    }
-                  }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                  onSearch = {
-                    val match = smartJumpMatch
-                    if (match is SmartAyahJumpMatch.Valid) {
-                      onOpenSurah(match.surahNumber, (match.ayahNumber - 1).coerceAtLeast(0))
-                    }
-                  }
-                ),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
-                  unfocusedBorderColor = noorColors.cardBorder,
-                  focusedContainerColor = MaterialTheme.colorScheme.surface,
-                  unfocusedContainerColor = noorColors.homeSubtleSurface
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("home_filter_input")
-              )
-
-              // Gold-bordered "Jump to Ayah" banner revealed when typing Surah:Ayah (e.g., 2:255)
-              AnimatedVisibility(
-                visible = smartJumpMatch != SmartAyahJumpMatch.None,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-              ) {
-                SmartAyahJumpBanner(
-                  match = smartJumpMatch,
-                  onJumpToAyah = { surahNumber, ayahIndex ->
-                    onOpenSurah(surahNumber, ayahIndex)
-                  }
-                )
-              }
-            }
-          }
-
-          // 6. Section Header
+          // 3. Section Header — Unified Roboto Header & Subtitle on BOTH Surah and Parah/Juz tabs
           item(key = "list_section_header") {
+            val surahCount = if (surahList.isNotEmpty()) surahList.size else 114
+            val parahCount = if (viewModel.juzList.isNotEmpty()) viewModel.juzList.size else 30
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -300,66 +158,83 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Column {
-                Text(
-                  text = if (selectedTab == HomeTab.SURAH) "All 114 Surahs" else "The 30 Parah (Juz)",
-                  fontFamily = OutfitFontFamily,
-                  style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onBackground
-                )
+              Column(
+                modifier = Modifier
+                  .weight(1f)
+                  .padding(end = 10.dp)
+              ) {
                 Text(
                   text = if (selectedTab == HomeTab.SURAH) {
-                    "Read word-by-word English & full translation"
+                    String.format(Locale.US, "All %d Surahs", surahCount)
                   } else {
-                    "Explore the Holy Quran section by section"
+                    String.format(Locale.US, "All %d Parahs", parahCount)
                   },
-                  fontFamily = OutfitFontFamily,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = noorColors.mutedText
+                  fontFamily = FontFamily.SansSerif,
+                  fontSize = 18.sp,
+                  fontWeight = FontWeight.Bold,
+                  lineHeight = 23.sp,
+                  color = MaterialTheme.colorScheme.onBackground,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                  text = "Read word-by-word English & full translation",
+                  fontFamily = FontFamily.SansSerif,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Normal,
+                  lineHeight = 16.sp,
+                  color = noorColors.mutedText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
                 )
               }
 
               Box(
                 modifier = Modifier
-                  .clip(RoundedCornerShape(10.dp))
+                  .clip(RoundedCornerShape(999.dp))
                   .background(noorColors.homeSubtleSurface)
-                  .border(1.dp, noorColors.cardBorder, RoundedCornerShape(10.dp))
+                  .border(1.dp, noorColors.cardBorder, RoundedCornerShape(999.dp))
                   .padding(horizontal = 10.dp, vertical = 5.dp)
               ) {
                 Text(
                   text = if (selectedTab == HomeTab.SURAH) {
-                    "${filteredSurahs.size} Surahs"
+                    String.format(Locale.US, "%d Surahs", surahCount)
                   } else {
-                    "${filteredJuzList.size} Parah"
+                    String.format(Locale.US, "%d Parahs", parahCount)
                   },
-                  fontFamily = OutfitFontFamily,
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                  color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+                  fontFamily = FontFamily.SansSerif,
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+                  maxLines = 1
                 )
               }
             }
           }
 
-          // 7. Primary List: 114 Surahs OR 30 Parah (Juz)
+          // 4. Primary List: 114 Surahs OR 30 Parahs (Unified Style 5 Cards + Dynamic Script Font)
           if (selectedTab == HomeTab.SURAH) {
             items(
-              items = filteredSurahs,
+              items = surahList,
               key = { "surah_${it.number}" },
               contentType = { "surah_card" }
             ) { surah ->
               SurahCard(
                 surah = surah,
+                mushafScript = mushafScript,
                 onClick = { onOpenSurah(surah.number, 0) }
               )
             }
           } else {
             items(
-              items = filteredJuzList,
+              items = viewModel.juzList,
               key = { "juz_${it.number}" },
               contentType = { "juz_card" }
             ) { juz ->
               JuzCard(
                 juz = juz,
+                mushafScript = mushafScript,
                 onClick = { onOpenJuz(juz.number, 0) }
               )
             }
@@ -378,9 +253,13 @@ fun HomeScreen(
             query = searchQuery,
             results = searchResults,
             isSearching = isSearching,
+            surahs = surahList,
+            notesCount = allNotes.size,
             mushafScript = mushafScript,
             onQueryChange = { viewModel.updateSearchQuery(it) },
-            onOpenAyah = { surahNum, ayahIdx -> onOpenSurah(surahNum, ayahIdx) }
+            onOpenAyah = { surahNum, ayahIdx -> onOpenSurah(surahNum, ayahIdx) },
+            onFindAyahClick = { showFindAyahDialog = true },
+            onMyNotesClick = onOpenNotes
           )
         }
       }
