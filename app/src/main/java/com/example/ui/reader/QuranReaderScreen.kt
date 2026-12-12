@@ -3,6 +3,7 @@ package com.example.ui.reader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,10 +40,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
@@ -56,6 +59,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,12 +69,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -88,16 +94,23 @@ import com.example.model.WordTranslation
 import com.example.ui.reader.components.AudioPlaybackModeDock
 import com.example.ui.reader.components.AyahCard
 import com.example.ui.reader.components.QariSelectorPanel
+import com.example.ui.reader.components.ReaderZoomPopoverDialog
+import com.example.ui.reader.components.TafseerCascadingMenuDialog
+import com.example.ui.reader.components.TranslationCascadingMenuDialog
 import com.example.ui.reader.state.rememberReadingViewStateManager
+import com.example.ui.theme.CrescentThemeCyclePillButton
 import com.example.ui.theme.LocalNoorColors
-import com.example.ui.theme.OutfitFontFamily
+import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val HeaderPillShape = RoundedCornerShape(999.dp)
+private val CompactHeaderPillShape = RoundedCornerShape(6.dp)
+private val L2BarPillShape = RoundedCornerShape(7.dp)
+private val LangBadgeShape = RoundedCornerShape(4.dp)
 
 @Composable
 fun QuranReaderScreen(
@@ -116,6 +129,13 @@ fun QuranReaderScreen(
   val autoScrollSpeed by preferencesRepository.autoScrollSpeed.collectAsStateWithLifecycle()
 
   var showQariPanel by remember { mutableStateOf(false) }
+  var showZoomPopover by remember { mutableStateOf(false) }
+  var showTafseerMenu by remember { mutableStateOf(false) }
+  var showTranslationMenu by remember { mutableStateOf(false) }
+
+  // Collapsible Audio Drawer starts OPEN at top and auto-folds on scroll or Auto-Scroll start
+  var isAudioDrawerOpen by remember { mutableStateOf(true) }
+  var drawerOpenedAtScrollPos by remember { mutableIntStateOf(0) }
 
   DisposableEffect(Unit) {
     onDispose {
@@ -125,10 +145,19 @@ fun QuranReaderScreen(
   }
 
   LaunchedEffect(juzNumber, surahNumber, initialAyahIndex) {
+    isAudioDrawerOpen = true
+    drawerOpenedAtScrollPos = 0
     if (surahNumber > 0) {
       viewModel.loadSurah(surahNumber, initialAyahIndex)
     } else {
       viewModel.loadJuz(juzNumber.coerceIn(1, 30), initialAyahIndex)
+    }
+  }
+
+  // Automatically fold the Audio drawer whenever Auto-Scroll activates
+  LaunchedEffect(uiState.isAutoScrollActive) {
+    if (uiState.isAutoScrollActive) {
+      isAudioDrawerOpen = false
     }
   }
 
@@ -139,6 +168,37 @@ fun QuranReaderScreen(
     onModeChanged = { mode -> viewModel.setReadingMode(mode) },
     onAyahChanged = { index -> viewModel.onAyahVisible(index) }
   )
+
+  // Smart Scroll Auto-Fold: folds when scrolling down into Ayahs, re-opens smoothly at top
+  LaunchedEffect(viewStateManager.lazyListState, viewStateManager.currentMode) {
+    if (viewStateManager.currentMode != ReadingMode.CONTINUOUS) return@LaunchedEffect
+    var wasScrolledDown = false
+    snapshotFlow {
+      val idx = viewStateManager.lazyListState.firstVisibleItemIndex
+      val off = viewStateManager.lazyListState.firstVisibleItemScrollOffset
+      idx to off
+    }.collect { (index, offset) ->
+      val approxPos = index * 10000 + offset
+      val isScrolledDown = index > 0 || offset > 72
+      val isAtTop = index == 0 && offset < 24
+
+      if (isScrolledDown && !wasScrolledDown) {
+        isAudioDrawerOpen = false
+      } else if (isScrolledDown && isAudioDrawerOpen && (approxPos - drawerOpenedAtScrollPos) > 140) {
+        // User manually opened the drawer mid-Surah and then resumed scrolling down
+        isAudioDrawerOpen = false
+      } else if (isAtTop && wasScrolledDown && !uiState.isAutoScrollActive) {
+        isAudioDrawerOpen = true
+        drawerOpenedAtScrollPos = 0
+      }
+
+      if (isScrolledDown) {
+        wasScrolledDown = true
+      } else if (isAtTop) {
+        wasScrolledDown = false
+      }
+    }
+  }
 
   // Smoothly scroll the active Ayah card into view 160ms AFTER playback begins so word #1 never stutters
   LaunchedEffect(audioState.activeVerseKey, audioState.mode, uiState.ayahs) {
@@ -169,38 +229,58 @@ fun QuranReaderScreen(
   val noorColors = LocalNoorColors.current
   val headerTitle = when {
     uiState.currentSurah != null -> uiState.currentSurah!!.nameSimple
-    surahNumber > 0 -> "Surah $surahNumber"
-    else -> "Juz ${juzNumber.coerceIn(1, 30)}"
+    surahNumber > 0 -> String.format(Locale.US, "Surah %d", surahNumber)
+    else -> String.format(Locale.US, "Parah %d", juzNumber.coerceIn(1, 30))
   }
   val ayahCountLabel = when {
-    uiState.ayahs.isNotEmpty() -> "${uiState.ayahs.size} Ayahs"
-    uiState.currentSurah != null -> "${uiState.currentSurah!!.versesCount} Ayahs"
+    uiState.ayahs.isNotEmpty() -> String.format(Locale.US, "%d Ayahs", uiState.ayahs.size)
+    uiState.currentSurah != null -> String.format(Locale.US, "%d Ayahs", uiState.currentSurah!!.versesCount)
     else -> "Loading..."
   }
+
+  val translationHeaderLabel = uiState.selectedTranslationBook.name
 
   Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
       containerColor = MaterialTheme.colorScheme.background,
       topBar = {
-        // Constant Sticky Top Header (Row 1 + Row 2) — ONLY verses below scroll
         ReaderConstantStickyHeader(
           title = headerTitle,
           ayahCountText = ayahCountLabel,
-          isDark = noorColors.isDark,
+          pageScale = uiState.pageScale,
           isAutoScrollExpanded = uiState.isAutoScrollActive,
           isAutoScrollPlaying = uiState.isAutoScrollPlaying,
           autoScrollSpeed = autoScrollSpeed.coerceIn(1f, 5f).toInt(),
+          tafsirLanguageBadge = uiState.selectedTafsirBook.language.badge,
+          isTafsirVisible = uiState.isTafsirVisible,
+          translationLanguageBadge = uiState.selectedTranslationBook.language.badge,
+          isAudioDrawerOpen = isAudioDrawerOpen,
           selectedLoopMode = audioState.loopMode,
           repeatCount = audioState.repeatCount,
           playbackSpeed = audioState.playbackSpeed,
           activeQari = uiState.activeQari,
           onNavigateBack = onNavigateBack,
-          onExpandAutoScroll = { viewModel.startAutoScroll() },
+          onOpenZoomPopover = { showZoomPopover = true },
+          onExpandAutoScroll = {
+            isAudioDrawerOpen = false
+            viewModel.startAutoScroll()
+          },
           onToggleAutoScrollPlay = { viewModel.toggleAutoScrollPlay() },
           onDecreaseAutoScrollSpeed = { viewModel.decreaseAutoScrollSpeed() },
           onIncreaseAutoScrollSpeed = { viewModel.increaseAutoScrollSpeed() },
           onCloseAutoScroll = { viewModel.closeAutoScroll() },
           onToggleTheme = { viewModel.toggleThemeMode(noorColors.isDark) },
+          onOpenTafseerMenu = { showTafseerMenu = true },
+          onOpenTranslationMenu = { showTranslationMenu = true },
+          onToggleAudioDrawer = {
+            val next = !isAudioDrawerOpen
+            isAudioDrawerOpen = next
+            if (next) {
+              drawerOpenedAtScrollPos =
+                viewStateManager.lazyListState.firstVisibleItemIndex * 10000 +
+                  viewStateManager.lazyListState.firstVisibleItemScrollOffset
+            }
+          },
           onOpenQariSelector = { showQariPanel = true },
           onSelectLoopMode = { mode -> viewModel.setPlaybackLoopMode(mode) },
           onCyclePlaybackSpeed = { viewModel.cyclePlaybackSpeed() }
@@ -251,8 +331,20 @@ fun QuranReaderScreen(
                   bookmarkedKeys = uiState.bookmarkedVerseKeys,
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
+                  pageScale = uiState.pageScale,
                   mushafScript = uiState.mushafScript,
                   showTransliteration = uiState.showWordTransliteration,
+                  translationOverrides = uiState.translationOverrides,
+                  translationLabel = translationHeaderLabel,
+                  isTranslationRtl = uiState.selectedTranslationBook.language.isRtl,
+                  expandedTafsirVerseKeys = uiState.expandedTafsirVerseKeys,
+                  tafseerLabel = uiState.selectedTafsirBook.name,
+                  tafseerAuthor = uiState.selectedTafsirBook.author,
+                  tafsirOverrides = uiState.tafsirOverrides,
+                  isTafseerRtl = uiState.selectedTafsirBook.language.isRtl,
+                  isLoadingTafseer = uiState.isLoadingTafsir,
+                  onToggleAyahTafseer = { verseKey -> viewModel.toggleAyahTafsir(verseKey) },
+                  onCloseAyahTafseer = { verseKey -> viewModel.closeAyahTafsir(verseKey) },
                   audioState = audioState,
                   isAutoScrollActive = uiState.isAutoScrollActive,
                   isAutoScrollPlaying = uiState.isAutoScrollPlaying,
@@ -272,8 +364,20 @@ fun QuranReaderScreen(
                   bookmarkedKeys = uiState.bookmarkedVerseKeys,
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
+                  pageScale = uiState.pageScale,
                   mushafScript = uiState.mushafScript,
                   showTransliteration = uiState.showWordTransliteration,
+                  translationOverrides = uiState.translationOverrides,
+                  translationLabel = translationHeaderLabel,
+                  isTranslationRtl = uiState.selectedTranslationBook.language.isRtl,
+                  expandedTafsirVerseKeys = uiState.expandedTafsirVerseKeys,
+                  tafseerLabel = uiState.selectedTafsirBook.name,
+                  tafseerAuthor = uiState.selectedTafsirBook.author,
+                  tafsirOverrides = uiState.tafsirOverrides,
+                  isTafseerRtl = uiState.selectedTafsirBook.language.isRtl,
+                  isLoadingTafseer = uiState.isLoadingTafsir,
+                  onToggleAyahTafseer = { verseKey -> viewModel.toggleAyahTafsir(verseKey) },
+                  onCloseAyahTafseer = { verseKey -> viewModel.closeAyahTafsir(verseKey) },
                   audioState = audioState,
                   onToggleBookmark = { ayah -> viewModel.toggleBookmark(ayah) },
                   onTogglePlayAyah = { ayah -> viewModel.togglePlayAyah(ayah) },
@@ -312,6 +416,34 @@ fun QuranReaderScreen(
       }
     }
 
+    // Popover & 2-Step Cascading Header Menus
+    if (showZoomPopover) {
+      ReaderZoomPopoverDialog(
+        pageScale = uiState.pageScale,
+        onScaleChange = { scale -> viewModel.setPageScale(scale) },
+        onReset = { viewModel.resetPageScale() },
+        onDismiss = { showZoomPopover = false }
+      )
+    }
+
+    if (showTafseerMenu) {
+      TafseerCascadingMenuDialog(
+        selectedBook = uiState.selectedTafsirBook,
+        isTafsirVisible = uiState.isTafsirVisible,
+        onToggleTafsirVisible = { visible -> viewModel.setTafsirVisible(visible) },
+        onSelectBook = { book -> viewModel.selectTafsirBook(book) },
+        onDismiss = { showTafseerMenu = false }
+      )
+    }
+
+    if (showTranslationMenu) {
+      TranslationCascadingMenuDialog(
+        selectedBook = uiState.selectedTranslationBook,
+        onSelectBook = { book -> viewModel.selectTranslationBook(book) },
+        onDismiss = { showTranslationMenu = false }
+      )
+    }
+
     // Top-Down Full-Screen Ranked Qari Selector Panel
     AnimatedVisibility(
       visible = showQariPanel,
@@ -335,34 +467,48 @@ fun QuranReaderScreen(
 }
 
 /**
- * Constant Sticky Top Header (`position: sticky; top: 0`) — Only Verses Below Scroll:
- * - Row 1: Back + Surah title & Ayah count (left); Expandable Auto-Scroll pill + visible Dark/Light pill (right)
- * - Row 2: Framed gold-accented AYAH AUDIO command box with ranked Qari selector & 3-mode control
+ * Compact Sticky Top Header (Row 1 + Row 2 `l2-bar` + Smart Auto-Fold Collapsible Audio Drawer):
+ * - Row 1 (`40.dp` min-height): Back (`27.dp`), Roboto Medium `15.sp` Surah title, muted `11.sp` Ayah count
+ *   (hidden while Auto-Scroll expands inline), plus `26.dp` height (`6.dp` radius) `Aa` Zoom,
+ *   `Auto-Scroll`, and 6-Theme Crescent Moon & Star switcher pills.
+ * - Row 2 (`l2-bar`): `Tafseer [EN/AR/UR] ▸`, `Translation [EN/UR/AR] ▸`, and right-aligned
+ *   `🔊 Audio: [Mode] ▾` toggle pill (`28.dp` height).
+ * - Below Row 2: Smooth AnimatedVisibility collapsible Audio drawer with Qari selector, live status,
+ *   3-segment mode switcher (`Once | Repeat | Auto-Next`), and speed cycle (`0.75x..1.5x`).
  */
 @Composable
 private fun ReaderConstantStickyHeader(
   title: String,
   ayahCountText: String,
-  isDark: Boolean,
+  pageScale: Float,
   isAutoScrollExpanded: Boolean,
   isAutoScrollPlaying: Boolean,
   autoScrollSpeed: Int,
+  tafsirLanguageBadge: String,
+  isTafsirVisible: Boolean,
+  translationLanguageBadge: String,
+  isAudioDrawerOpen: Boolean,
   selectedLoopMode: AyahPlaybackLoopMode,
   repeatCount: Int,
   playbackSpeed: Float,
   activeQari: QariInfo,
   onNavigateBack: () -> Unit,
+  onOpenZoomPopover: () -> Unit,
   onExpandAutoScroll: () -> Unit,
   onToggleAutoScrollPlay: () -> Unit,
   onDecreaseAutoScrollSpeed: () -> Unit,
   onIncreaseAutoScrollSpeed: () -> Unit,
   onCloseAutoScroll: () -> Unit,
   onToggleTheme: () -> Unit,
+  onOpenTafseerMenu: () -> Unit,
+  onOpenTranslationMenu: () -> Unit,
+  onToggleAudioDrawer: () -> Unit,
   onOpenQariSelector: () -> Unit,
   onSelectLoopMode: (AyahPlaybackLoopMode) -> Unit,
   onCyclePlaybackSpeed: () -> Unit
 ) {
   val noorColors = LocalNoorColors.current
+  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
 
   Column(
     modifier = Modifier
@@ -371,63 +517,106 @@ private fun ReaderConstantStickyHeader(
       .statusBarsPadding()
       .testTag("reader_constant_sticky_header")
   ) {
-    // Row 1: Surah Meta (Left) + Expandable Auto-Scroll Pill + Visible Theme Pill (Right)
+    // Row 1 (`40.dp` min-height)
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        .heightIn(min = 40.dp)
+        .padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
-      // Back + Surah Title & Ayah Count
+      // Left: Back (`27.dp`) + Surah Title (`Roboto` Medium `15.sp`) + Muted Ayah Count (`11.sp`)
       Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
           .weight(1f)
-          .padding(end = 8.dp)
+          .padding(end = 6.dp)
       ) {
-        IconButton(
-          onClick = onNavigateBack,
+        Box(
           modifier = Modifier
-            .size(38.dp)
-            .testTag("reader_back_button")
+            .size(27.dp)
+            .clip(CompactHeaderPillShape)
+            .background(noorColors.homeSubtleSurface)
+            .border(1.dp, noorColors.cardBorder, CompactHeaderPillShape)
+            .clickable(onClick = onNavigateBack)
+            .testTag("reader_back_button"),
+          contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(16.dp)
           )
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f)
+        ) {
           Text(
             text = title,
-            fontFamily = OutfitFontFamily,
-            style = MaterialTheme.typography.titleSmall.copy(
-              fontWeight = FontWeight.Bold,
-              fontSize = 15.sp
-            ),
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
           )
-          Text(
-            text = ayahCountText,
-            fontFamily = OutfitFontFamily,
-            style = MaterialTheme.typography.labelSmall,
-            color = noorColors.mutedText,
-            fontSize = 11.sp,
-            maxLines = 1
-          )
+
+          if (!isAutoScrollExpanded) {
+            Text(
+              text = ayahCountText,
+              fontFamily = FontFamily.SansSerif,
+              fontWeight = FontWeight.Normal,
+              fontSize = 11.sp,
+              color = noorColors.mutedText,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.testTag("reader_ayah_count_label")
+            )
+          }
         }
       }
 
-      // Right Controls: Compact-to-Expandable Auto-Scroll Pill + Visible Dark/Light Mode Pill
+      // Right: Compact `26.dp` height (`6.dp` radius) Action Pills: `Aa`, `Auto-Scroll`, 6-Theme Switcher
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
       ) {
+        // 1. `Aa` Zoom Button
+        val isZoomed = abs(pageScale - 1.0f) > 0.01f
+        Box(
+          modifier = Modifier
+            .height(26.dp)
+            .clip(CompactHeaderPillShape)
+            .background(if (isZoomed) noorColors.badgeBackground else noorColors.homeSubtleSurface)
+            .border(
+              width = 1.dp,
+              color = if (isZoomed) accentColor else noorColors.cardBorder,
+              shape = CompactHeaderPillShape
+            )
+            .clickable(onClick = onOpenZoomPopover)
+            .padding(horizontal = 7.dp)
+            .testTag("reader_zoom_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Text(
+            text = "Aa",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isZoomed) accentColor else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+          )
+        }
+
+        // 2. Compact-to-Expandable `Auto-Scroll` Trigger / Inline Capsule
         ExpandableAutoScrollPill(
           isExpanded = isAutoScrollExpanded,
           isPlaying = isAutoScrollPlaying,
@@ -439,23 +628,74 @@ private fun ReaderConstantStickyHeader(
           onClose = onCloseAutoScroll
         )
 
-        VisibleThemeTogglePill(
-          isDark = isDark,
-          onClick = onToggleTheme
+        // 3. Existing 6-Theme Crescent Moon & Star Switcher Button (compact `26.dp`, `6.dp` radius)
+        CrescentThemeCyclePillButton(
+          appTheme = noorColors.appTheme,
+          onClick = onToggleTheme,
+          compact = true,
+          modifier = Modifier.testTag("reader_theme_toggle_pill")
         )
       }
     }
 
-    // Row 2: Framed AYAH AUDIO Command Box
+    // Subtle hairline between Row 1 and Row 2 (`l2-bar`)
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(1.dp)
+        .background(noorColors.cardBorder.copy(alpha = 0.65f))
+    )
+
+    // Row 2 (`l2-bar`): `Tafseer ▸`, `Translation ▸`, and Right-Aligned `🔊 Audio: Once ▾`
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 10.dp, vertical = 5.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.weight(1f, fill = false)
+      ) {
+        L2CascadingMenuPill(
+          label = "Tafseer",
+          langBadge = tafsirLanguageBadge,
+          isActive = isTafsirVisible,
+          onClick = onOpenTafseerMenu,
+          testTag = "reader_tafseer_pill"
+        )
+
+        L2CascadingMenuPill(
+          label = "Translation",
+          langBadge = translationLanguageBadge,
+          isActive = false,
+          onClick = onOpenTranslationMenu,
+          testTag = "reader_translation_pill"
+        )
+      }
+
+      Spacer(modifier = Modifier.width(5.dp))
+
+      // Right-Aligned `🔊 Audio: [Mode] ▾` Toggle Pill (`28.dp` height)
+      AudioDrawerTogglePill(
+        modeLabel = selectedLoopMode.label,
+        isOpen = isAudioDrawerOpen,
+        onClick = onToggleAudioDrawer
+      )
+    }
+
+    // Smart Auto-Fold Collapsible Audio Drawer
     AudioPlaybackModeDock(
+      isExpanded = isAudioDrawerOpen,
       selectedMode = selectedLoopMode,
       repeatCount = repeatCount,
       playbackSpeed = playbackSpeed,
       activeQari = activeQari,
       onOpenQariSelector = onOpenQariSelector,
       onSelectMode = onSelectLoopMode,
-      onCycleSpeed = onCyclePlaybackSpeed,
-      modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+      onCycleSpeed = onCyclePlaybackSpeed
     )
 
     // Hairline divider cleanly separating sticky header from scrolling verses
@@ -469,9 +709,145 @@ private fun ReaderConstantStickyHeader(
 }
 
 /**
- * Compact-to-Expandable Auto-Scroll Pill:
- * - Collapsed: Displays ONLY "Auto-Scroll"
- * - Expanded: Play/Pause circle + touch-friendly 30dp (-) & (+) steppers (1x..5x) + Close (✕)
+ * Row 2 (`l2-bar`) `28.dp` height pill displaying label + active language badge (`EN` / `AR` / `UR`) + `▸`.
+ */
+@Composable
+private fun L2CascadingMenuPill(
+  label: String,
+  langBadge: String,
+  isActive: Boolean,
+  onClick: () -> Unit,
+  testTag: String
+) {
+  val noorColors = LocalNoorColors.current
+  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+
+  Row(
+    modifier = Modifier
+      .height(28.dp)
+      .clip(L2BarPillShape)
+      .background(if (isActive) noorColors.badgeBackground else noorColors.homeSubtleSurface)
+      .border(
+        width = 1.dp,
+        color = if (isActive) accentColor.copy(alpha = 0.7f) else noorColors.cardBorder,
+        shape = L2BarPillShape
+      )
+      .clickable(onClick = onClick)
+      .padding(start = 7.dp, end = 4.dp)
+      .testTag(testTag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    Text(
+      text = label,
+      fontFamily = FontFamily.SansSerif,
+      fontSize = 11.sp,
+      fontWeight = FontWeight.Medium,
+      color = if (isActive) accentColor else MaterialTheme.colorScheme.onSurface,
+      maxLines = 1,
+      softWrap = false
+    )
+
+    Box(
+      modifier = Modifier
+        .clip(LangBadgeShape)
+        .background(
+          if (isActive) accentColor.copy(alpha = 0.16f)
+          else MaterialTheme.colorScheme.surface
+        )
+        .border(
+          width = 0.75.dp,
+          color = if (isActive) accentColor.copy(alpha = 0.5f) else noorColors.cardBorder,
+          shape = LangBadgeShape
+        )
+        .padding(horizontal = 3.5.dp, vertical = 1.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      Text(
+        text = langBadge,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (isActive) accentColor else noorColors.primaryGold,
+        maxLines = 1
+      )
+    }
+
+    Icon(
+      imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+      contentDescription = "Open $label menu",
+      tint = if (isActive) accentColor else noorColors.mutedText,
+      modifier = Modifier.size(13.dp)
+    )
+  }
+}
+
+/**
+ * Right-aligned `🔊 Audio: [Once/Repeat/Auto-Next] ▾` toggle pill (`28.dp` height) with rotating chevron.
+ */
+@Composable
+private fun AudioDrawerTogglePill(
+  modeLabel: String,
+  isOpen: Boolean,
+  onClick: () -> Unit
+) {
+  val noorColors = LocalNoorColors.current
+  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+  val arrowRotation by animateFloatAsState(
+    targetValue = if (isOpen) 180f else 0f,
+    animationSpec = tween(200),
+    label = "audio_drawer_chevron_rotation"
+  )
+
+  Row(
+    modifier = Modifier
+      .height(28.dp)
+      .clip(L2BarPillShape)
+      .background(if (isOpen) noorColors.badgeBackground else noorColors.homeSubtleSurface)
+      .border(
+        width = 1.dp,
+        color = if (isOpen) noorColors.primaryGold.copy(alpha = 0.65f) else noorColors.cardBorder,
+        shape = L2BarPillShape
+      )
+      .clickable(onClick = onClick)
+      .padding(start = 7.dp, end = 5.dp)
+      .testTag("reader_audio_drawer_toggle"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(3.dp)
+  ) {
+    Icon(
+      imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+      contentDescription = null,
+      tint = if (isOpen) noorColors.primaryGold else accentColor,
+      modifier = Modifier.size(13.dp)
+    )
+    Text(
+      text = "Audio: $modeLabel",
+      fontFamily = FontFamily.SansSerif,
+      fontSize = 11.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = if (isOpen) {
+        if (noorColors.isDark) noorColors.lightGold else noorColors.emeraldAccent
+      } else {
+        MaterialTheme.colorScheme.onSurface
+      },
+      maxLines = 1,
+      softWrap = false
+    )
+    Icon(
+      imageVector = Icons.Default.KeyboardArrowDown,
+      contentDescription = if (isOpen) "Fold Audio Drawer" else "Expand Audio Drawer",
+      tint = if (isOpen) noorColors.primaryGold else noorColors.mutedText,
+      modifier = Modifier
+        .size(14.dp)
+        .rotate(arrowRotation)
+    )
+  }
+}
+
+/**
+ * Compact `26.dp` (`6.dp` radius) Auto-Scroll Trigger that transforms inline into a compact capsule
+ * (`⏸/▶`, `−`, `2x` speed `1x–5x`, `+`, `✕`).
  */
 @Composable
 private fun ExpandableAutoScrollPill(
@@ -489,11 +865,12 @@ private fun ExpandableAutoScrollPill(
 
   Box(
     modifier = Modifier
-      .animateContentSize(animationSpec = tween(220))
-      .clip(HeaderPillShape)
+      .animateContentSize(animationSpec = tween(200))
+      .height(26.dp)
+      .clip(CompactHeaderPillShape)
       .background(
         if (isExpanded) {
-          accentColor.copy(alpha = if (noorColors.isDark) 0.14f else 0.10f)
+          accentColor.copy(alpha = if (noorColors.isDark) 0.16f else 0.11f)
         } else {
           noorColors.homeSubtleSurface
         }
@@ -501,39 +878,40 @@ private fun ExpandableAutoScrollPill(
       .border(
         width = 1.dp,
         color = if (isExpanded) accentColor else noorColors.cardBorder,
-        shape = HeaderPillShape
-      )
+        shape = CompactHeaderPillShape
+      ),
+    contentAlignment = Alignment.Center
   ) {
     if (!isExpanded) {
       Box(
         modifier = Modifier
-          .height(34.dp)
+          .height(26.dp)
           .clickable(onClick = onExpand)
-          .padding(horizontal = 12.dp)
+          .padding(horizontal = 8.dp)
           .testTag("auto_scroll_expand_pill"),
         contentAlignment = Alignment.Center
       ) {
         Text(
           text = "Auto-Scroll",
-          fontFamily = OutfitFontFamily,
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          fontFamily = FontFamily.SansSerif,
+          fontWeight = FontWeight.SemiBold,
           color = if (noorColors.isDark) noorColors.lightGold else noorColors.emeraldAccent,
-          fontSize = 11.5.sp,
+          fontSize = 11.sp,
           maxLines = 1
         )
       }
     } else {
       Row(
         modifier = Modifier
-          .height(36.dp)
-          .padding(horizontal = 4.dp),
+          .height(26.dp)
+          .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
       ) {
-        // Play/Pause Circle Button (30.dp)
+        // Play/Pause button
         Box(
           modifier = Modifier
-            .size(30.dp)
+            .size(20.dp)
             .clip(CircleShape)
             .background(accentColor)
             .clickable(onClick = onTogglePlay)
@@ -543,16 +921,16 @@ private fun ExpandableAutoScrollPill(
           Icon(
             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
             contentDescription = if (isPlaying) "Pause Auto-Scroll" else "Resume Auto-Scroll",
-            tint = if (noorColors.isDark) Color(0xFF0B1117) else Color.White,
-            modifier = Modifier.size(16.dp)
+            tint = if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White,
+            modifier = Modifier.size(13.dp)
           )
         }
 
-        // Decrease Speed (-) Circle Button (30.dp)
+        // Decrease Speed (−)
         val canDecrease = speed > 1
         Box(
           modifier = Modifier
-            .size(30.dp)
+            .size(20.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, noorColors.cardBorder, CircleShape)
@@ -564,27 +942,27 @@ private fun ExpandableAutoScrollPill(
             imageVector = Icons.Default.Remove,
             contentDescription = "Decrease Auto-Scroll Speed",
             tint = if (canDecrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(12.dp)
           )
         }
 
-        // Live Speed Readout (1x .. 5x)
+        // Live Speed Readout (1x..5x)
         Text(
-          text = "${speed}x",
-          fontFamily = OutfitFontFamily,
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          text = String.format(Locale.US, "%dx", speed),
+          fontFamily = FontFamily.SansSerif,
+          fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurface,
-          fontSize = 11.5.sp,
+          fontSize = 10.5.sp,
           modifier = Modifier
             .padding(horizontal = 1.dp)
             .testTag("auto_scroll_speed_label")
         )
 
-        // Increase Speed (+) Circle Button (30.dp)
+        // Increase Speed (+)
         val canIncrease = speed < 5
         Box(
           modifier = Modifier
-            .size(30.dp)
+            .size(20.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, noorColors.cardBorder, CircleShape)
@@ -596,14 +974,14 @@ private fun ExpandableAutoScrollPill(
             imageVector = Icons.Default.Add,
             contentDescription = "Increase Auto-Scroll Speed",
             tint = if (canIncrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(12.dp)
           )
         }
 
-        // Close (✕) Circle Button — stops scrolling and collapses back to "Auto-Scroll"
+        // Close (✕)
         Box(
           modifier = Modifier
-            .size(30.dp)
+            .size(20.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, noorColors.cardBorder, CircleShape)
@@ -615,30 +993,12 @@ private fun ExpandableAutoScrollPill(
             imageVector = Icons.Default.Close,
             contentDescription = "Stop & Close Auto-Scroll",
             tint = noorColors.mutedText,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(12.dp)
           )
         }
       }
     }
   }
-}
-
-/**
- * Tap-to-Cycle Crescent Moon & Star Theme Pill (`height: 36.dp`, `border-radius: 18.dp`, `padding: 0 11.dp`)
- * displaying the 1.75px stroke Crescent Moon & Star SVG alongside the compact theme index/label.
- */
-@Composable
-private fun VisibleThemeTogglePill(
-  isDark: Boolean,
-  onClick: () -> Unit
-) {
-  val noorColors = LocalNoorColors.current
-
-  com.example.ui.theme.CrescentThemeCyclePillButton(
-    appTheme = noorColors.appTheme,
-    onClick = onClick,
-    modifier = Modifier.testTag("reader_theme_toggle_pill")
-  )
 }
 
 @Composable
@@ -648,8 +1008,20 @@ private fun ContinuousReaderView(
   bookmarkedKeys: Set<String>,
   arabicFontSize: Float,
   translationFontSize: Float,
+  pageScale: Float,
   mushafScript: MushafScript,
   showTransliteration: Boolean,
+  translationOverrides: Map<String, String>,
+  translationLabel: String,
+  isTranslationRtl: Boolean,
+  expandedTafsirVerseKeys: Set<String>,
+  tafseerLabel: String,
+  tafseerAuthor: String,
+  tafsirOverrides: Map<String, String>,
+  isTafseerRtl: Boolean,
+  isLoadingTafseer: Boolean,
+  onToggleAyahTafseer: (String) -> Unit,
+  onCloseAyahTafseer: (String) -> Unit,
   audioState: AudioPlaybackState,
   isAutoScrollActive: Boolean,
   isAutoScrollPlaying: Boolean,
@@ -746,8 +1118,21 @@ private fun ContinuousReaderView(
         onToggleBookmark = { onToggleBookmark(ayah) },
         arabicFontSize = arabicFontSize,
         translationFontSize = translationFontSize,
+        pageScale = pageScale,
         mushafScript = mushafScript,
         showTransliteration = showTransliteration,
+        translationOverride = translationOverrides[verseKey],
+        translationLabel = translationLabel,
+        isTranslationRtl = isTranslationRtl,
+        isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
+        tafseerLabel = tafseerLabel,
+        tafseerAuthor = tafseerAuthor,
+        tafseerText = tafsirOverrides[verseKey],
+        isTafseerRtl = isTafseerRtl,
+        isLoadingTafseer = isLoadingTafseer,
+        onToggleTafseer = { onToggleAyahTafseer(verseKey) },
+        onCloseTafseer = { onCloseAyahTafseer(verseKey) },
+        audioLoopMode = audioState.loopMode,
         isAyahActive = isThisAyahActive,
         isAyahPlaying = audioState.isAyahPlaying(verseKey),
         isAyahBuffering = audioState.isAyahBuffering(verseKey),
@@ -772,8 +1157,20 @@ private fun SwipeReaderView(
   bookmarkedKeys: Set<String>,
   arabicFontSize: Float,
   translationFontSize: Float,
+  pageScale: Float,
   mushafScript: MushafScript,
   showTransliteration: Boolean,
+  translationOverrides: Map<String, String>,
+  translationLabel: String,
+  isTranslationRtl: Boolean,
+  expandedTafsirVerseKeys: Set<String>,
+  tafseerLabel: String,
+  tafseerAuthor: String,
+  tafsirOverrides: Map<String, String>,
+  isTafseerRtl: Boolean,
+  isLoadingTafseer: Boolean,
+  onToggleAyahTafseer: (String) -> Unit,
+  onCloseAyahTafseer: (String) -> Unit,
   audioState: AudioPlaybackState,
   onToggleBookmark: (com.example.model.Ayah) -> Unit,
   onTogglePlayAyah: (com.example.model.Ayah) -> Unit,
@@ -825,8 +1222,21 @@ private fun SwipeReaderView(
               onToggleBookmark = { onToggleBookmark(ayah) },
               arabicFontSize = arabicFontSize,
               translationFontSize = translationFontSize,
+              pageScale = pageScale,
               mushafScript = mushafScript,
               showTransliteration = showTransliteration,
+              translationOverride = translationOverrides[verseKey],
+              translationLabel = translationLabel,
+              isTranslationRtl = isTranslationRtl,
+              isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
+              tafseerLabel = tafseerLabel,
+              tafseerAuthor = tafseerAuthor,
+              tafseerText = tafsirOverrides[verseKey],
+              isTafseerRtl = isTafseerRtl,
+              isLoadingTafseer = isLoadingTafseer,
+              onToggleTafseer = { onToggleAyahTafseer(verseKey) },
+              onCloseTafseer = { onCloseAyahTafseer(verseKey) },
+              audioLoopMode = audioState.loopMode,
               isAyahActive = isThisAyahActive,
               isAyahPlaying = audioState.isAyahPlaying(verseKey),
               isAyahBuffering = audioState.isAyahBuffering(verseKey),
@@ -890,7 +1300,7 @@ private fun SwipeReaderView(
                 .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
               Text(
-                text = "Ayah ${pagerState.currentPage + 1} of ${ayahs.size}",
+                text = String.format(Locale.US, "Ayah %d of %d", pagerState.currentPage + 1, ayahs.size),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = noorColors.badgeText
               )

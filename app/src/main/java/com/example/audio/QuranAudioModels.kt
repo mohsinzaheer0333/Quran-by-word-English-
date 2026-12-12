@@ -17,16 +17,16 @@ enum class AyahPlaybackLoopMode(
   val description: String
 ) {
   ONCE(
-    label = "Ayat Once",
-    description = "Plays selected Ayah once"
+    label = "Once",
+    description = "• Plays 1 ayah"
   ),
   REPEAT_ONE(
-    label = "Ayat Repeat",
-    description = "Repeats same Ayah continuously"
+    label = "Repeat",
+    description = "• Repeats same ayah"
   ),
   AUTO_NEXT(
-    label = "Ayat Auto-Next",
-    description = "Auto-advances to next Ayah"
+    label = "Auto-Next",
+    description = "• Auto plays next ayah"
   )
 }
 
@@ -90,21 +90,23 @@ data class AudioPlaybackState(
 }
 
 object QuranAudioUrls {
-  val SUPPORTED_SPEEDS = listOf(0.75f, 1.0f, 1.25f)
+  val SUPPORTED_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
 
   /**
-   * Cycles playback speed in order: 1.0x -> 0.75x -> 1.25x -> 1.0x.
+   * Cycles playback speed in order: 0.75x -> 1.0x -> 1.25x -> 1.5x -> 0.75x.
    */
   fun nextSpeed(current: Float): Float = when {
-    current < 0.9f -> 1.25f
-    current > 1.15f -> 1.0f
+    current < 0.88f -> 1.0f
+    current < 1.12f -> 1.25f
+    current < 1.38f -> 1.5f
     else -> 0.75f
   }
 
   fun formatSpeed(speed: Float): String = when {
-    speed < 0.9f -> "0.75x"
-    speed > 1.15f -> "1.25x"
-    else -> "1.0x"
+    speed < 0.88f -> "0.75x"
+    speed < 1.12f -> "1.0x"
+    speed < 1.38f -> "1.25x"
+    else -> "1.5x"
   }
 
   /**

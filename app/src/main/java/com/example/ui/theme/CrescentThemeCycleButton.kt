@@ -98,32 +98,34 @@ fun CrescentMoonStarIcon(
 fun CrescentThemeCyclePillButton(
   appTheme: AppTheme,
   onClick: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  compact: Boolean = false
 ) {
   val noorColors = LocalNoorColors.current
   val iconTint = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+  val shape = if (compact) RoundedCornerShape(6.dp) else ThemeCyclePillShape
 
   Row(
     modifier = modifier
-      .height(36.dp)
-      .clip(ThemeCyclePillShape)
+      .height(if (compact) 26.dp else 36.dp)
+      .clip(shape)
       .background(noorColors.homeSubtleSurface)
-      .border(1.dp, noorColors.cardBorder, ThemeCyclePillShape)
+      .border(1.dp, noorColors.cardBorder, shape)
       .clickable(onClick = onClick)
-      .padding(horizontal = 11.dp),
+      .padding(horizontal = if (compact) 7.dp else 11.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(5.dp)
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
   ) {
     CrescentMoonStarIcon(
       tint = iconTint,
-      size = 17.dp
+      size = if (compact) 14.dp else 17.dp
     )
     Text(
-      text = "${appTheme.index}/6 • ${appTheme.shortName}",
+      text = if (compact) "${appTheme.index}/6" else "${appTheme.index}/6 • ${appTheme.shortName}",
       fontFamily = OutfitFontFamily,
       style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
       color = MaterialTheme.colorScheme.onSurface,
-      fontSize = 11.5.sp,
+      fontSize = if (compact) 10.5.sp else 11.5.sp,
       maxLines = 1
     )
   }

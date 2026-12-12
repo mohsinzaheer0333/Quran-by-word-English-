@@ -70,10 +70,31 @@ class PreferencesRepository(context: Context) {
   )
   val selectedQariId: StateFlow<String> = _selectedQariId.asStateFlow()
 
+  private val _pageScale = MutableStateFlow(
+    prefs.getFloat(KEY_PAGE_SCALE, 1.0f).coerceIn(0.80f, 1.35f)
+  )
+  val pageScale: StateFlow<Float> = _pageScale.asStateFlow()
+
+  private val _selectedTranslationBookId = MutableStateFlow(
+    prefs.getString(KEY_TRANSLATION_BOOK_ID, "en_saheeh") ?: "en_saheeh"
+  )
+  val selectedTranslationBookId: StateFlow<String> = _selectedTranslationBookId.asStateFlow()
+
+  private val _selectedTafsirBookId = MutableStateFlow(
+    prefs.getString(KEY_TAFSIR_BOOK_ID, "en_ibn_kathir") ?: "en_ibn_kathir"
+  )
+  val selectedTafsirBookId: StateFlow<String> = _selectedTafsirBookId.asStateFlow()
+
+  private val _isTafsirVisible = MutableStateFlow(
+    prefs.getBoolean(KEY_TAFSIR_VISIBLE, false)
+  )
+  val isTafsirVisible: StateFlow<Boolean> = _isTafsirVisible.asStateFlow()
+
   private fun sanitizeAudioSpeed(raw: Float): Float = when {
-    raw <= 0.85f -> 0.75f
-    raw >= 1.15f -> 1.25f
-    else -> 1.0f
+    raw < 0.88f -> 0.75f
+    raw < 1.12f -> 1.0f
+    raw < 1.38f -> 1.25f
+    else -> 1.5f
   }
 
   private fun getStoredAppTheme(): com.example.model.AppTheme {
@@ -243,6 +264,27 @@ class PreferencesRepository(context: Context) {
     _selectedQariId.value = qariId
   }
 
+  fun setPageScale(scale: Float) {
+    val snapped = (kotlin.math.round(scale.coerceIn(0.80f, 1.35f) * 20f) / 20f).coerceIn(0.80f, 1.35f)
+    prefs.edit().putFloat(KEY_PAGE_SCALE, snapped).apply()
+    _pageScale.value = snapped
+  }
+
+  fun setSelectedTranslationBookId(bookId: String) {
+    prefs.edit().putString(KEY_TRANSLATION_BOOK_ID, bookId).apply()
+    _selectedTranslationBookId.value = bookId
+  }
+
+  fun setSelectedTafsirBookId(bookId: String) {
+    prefs.edit().putString(KEY_TAFSIR_BOOK_ID, bookId).apply()
+    _selectedTafsirBookId.value = bookId
+  }
+
+  fun setTafsirVisible(visible: Boolean) {
+    prefs.edit().putBoolean(KEY_TAFSIR_VISIBLE, visible).apply()
+    _isTafsirVisible.value = visible
+  }
+
   fun saveLastRead(position: LastReadPosition) {
     val current = _lastReadPosition.value
     if (current.juzNumber == position.juzNumber &&
@@ -284,5 +326,9 @@ class PreferencesRepository(context: Context) {
     private const val KEY_SPEAK_ENGLISH_AFTER_WORD = "key_speak_english_after_word"
     private const val KEY_AUDIO_PLAYBACK_SPEED = "key_audio_playback_speed"
     private const val KEY_SELECTED_QARI_ID = "key_selected_qari_id"
+    private const val KEY_PAGE_SCALE = "key_reader_page_scale"
+    private const val KEY_TRANSLATION_BOOK_ID = "key_reader_translation_book_id"
+    private const val KEY_TAFSIR_BOOK_ID = "key_reader_tafsir_book_id"
+    private const val KEY_TAFSIR_VISIBLE = "key_reader_tafsir_visible"
   }
 }

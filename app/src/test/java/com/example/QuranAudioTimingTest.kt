@@ -55,25 +55,41 @@ class QuranAudioTimingTest {
   }
 
   @Test
-  fun playbackSpeed_cyclesThrough100_075_125() {
-    assertEquals(0.75f, QuranAudioUrls.nextSpeed(1.0f), 0.001f)
-    assertEquals(1.25f, QuranAudioUrls.nextSpeed(0.75f), 0.001f)
-    assertEquals(1.0f, QuranAudioUrls.nextSpeed(1.25f), 0.001f)
+  fun playbackSpeed_cyclesThrough075_100_125_150() {
+    assertEquals(1.0f, QuranAudioUrls.nextSpeed(0.75f), 0.001f)
+    assertEquals(1.25f, QuranAudioUrls.nextSpeed(1.0f), 0.001f)
+    assertEquals(1.5f, QuranAudioUrls.nextSpeed(1.25f), 0.001f)
+    assertEquals(0.75f, QuranAudioUrls.nextSpeed(1.5f), 0.001f)
     assertEquals("0.75x", QuranAudioUrls.formatSpeed(0.75f))
     assertEquals("1.0x", QuranAudioUrls.formatSpeed(1.0f))
     assertEquals("1.25x", QuranAudioUrls.formatSpeed(1.25f))
+    assertEquals("1.5x", QuranAudioUrls.formatSpeed(1.5f))
   }
 
   @Test
   fun playbackLoopModes_matchExpectedLabelsAndStatusDescriptions() {
     val modes = AyahPlaybackLoopMode.values()
     assertEquals(3, modes.size)
-    assertEquals("Ayat Once", modes[0].label)
-    assertEquals("Plays selected Ayah once", modes[0].description)
-    assertEquals("Ayat Repeat", modes[1].label)
-    assertEquals("Repeats same Ayah continuously", modes[1].description)
-    assertEquals("Ayat Auto-Next", modes[2].label)
-    assertEquals("Auto-advances to next Ayah", modes[2].description)
+    assertEquals("Once", modes[0].label)
+    assertEquals("• Plays 1 ayah", modes[0].description)
+    assertEquals("Repeat", modes[1].label)
+    assertEquals("• Repeats same ayah", modes[1].description)
+    assertEquals("Auto-Next", modes[2].label)
+    assertEquals("• Auto plays next ayah", modes[2].description)
+  }
+
+  @Test
+  fun readerTextCatalog_containsExpectedTafsirAndTranslationBooks() {
+    assertEquals(2, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
+    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.URDU).size)
+    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
+    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.URDU).size)
+    assertEquals(2, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+    assertEquals(
+      "In the name of Allah.",
+      com.example.ui.reader.ReaderTextRepository.cleanHtmlText("<p>In the name of Allah.<sup foot_note=1>1</sup></p>")
+    )
   }
 
   @Test
