@@ -57,6 +57,7 @@ data class ReaderUiState(
   val isTafsirVisible: Boolean = false,
   val expandedTafsirVerseKeys: Set<String> = emptySet(),
   val translationOverrides: Map<String, String> = emptyMap(),
+  val isLoadingTranslation: Boolean = false,
   val tafsirOverrides: Map<String, String> = emptyMap(),
   val isLoadingTafsir: Boolean = false,
   val currentAyahIndex: Int = 0,
@@ -204,15 +205,23 @@ class ReaderViewModel(
     audioPlayer?.togglePlayAyah(ayah)
   }
 
+  fun togglePlayAyahWithMode(ayah: Ayah, mode: AyahPlaybackLoopMode) {
+    audioPlayer?.togglePlayAyahWithMode(ayah, mode)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { it.copy(loopMode = mode) }
+    }
+  }
+
   fun seekAyah(ayah: Ayah, fraction: Float) {
     audioPlayer?.seekAyah(ayah, fraction)
   }
 
-  fun cyclePlaybackSpeed() {
+  fun cyclePlaybackSpeed(): Float {
     val current = preferencesRepository.audioPlaybackSpeed.value
     val next = QuranAudioUrls.nextSpeed(current)
     preferencesRepository.setAudioPlaybackSpeed(next)
     audioPlayer?.setPlaybackSpeed(next)
+    return next
   }
 
   fun setPlaybackLoopMode(mode: AyahPlaybackLoopMode) {
@@ -319,16 +328,17 @@ class ReaderViewModel(
   private fun refreshTranslationOverrides(book: TranslationBook, ayahs: List<Ayah>) {
     translationFetchJob?.cancel()
     if (book.isBundledOffline || ayahs.isEmpty()) {
-      _uiState.update { it.copy(translationOverrides = emptyMap()) }
+      _uiState.update { it.copy(translationOverrides = emptyMap(), isLoadingTranslation = false) }
       return
     }
     val surahNumbers = ayahs.map { it.surahNumber }.distinct()
     translationFetchJob = viewModelScope.launch {
+      _uiState.update { it.copy(isLoadingTranslation = true) }
       val merged = LinkedHashMap<String, String>()
       for (surahNum in surahNumbers) {
         merged.putAll(ReaderTextRepository.getTranslationsForSurah(book, surahNum))
       }
-      _uiState.update { it.copy(translationOverrides = merged) }
+      _uiState.update { it.copy(translationOverrides = merged, isLoadingTranslation = false) }
     }
   }
 

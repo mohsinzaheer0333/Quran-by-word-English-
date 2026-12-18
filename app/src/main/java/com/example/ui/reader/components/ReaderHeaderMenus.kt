@@ -1,39 +1,42 @@
 package com.example.ui.reader.components
 
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,31 +48,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.reader.QariDropdownEntry
 import com.example.ui.reader.ReaderTextCatalog
 import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.reader.TafsirBook
 import com.example.ui.reader.TranslationBook
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.NotoNaskhArabicFontFamily
+import com.example.ui.theme.NotoNastaliqUrduFontFamily
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val PopoverShape = RoundedCornerShape(16.dp)
-private val PopoverItemShape = RoundedCornerShape(11.dp)
-private val SmallPillShape = RoundedCornerShape(7.dp)
+private val FlyoutShape = RoundedCornerShape(6.dp)
+private val SourceBadgeShape = RoundedCornerShape(3.dp)
+private val Style4EGold = Color(0xFFB6862C)
+private val Style4EGoldInkLight = Color(0xFF7A5410)
+private val FlyoutHeaderWarmLight = Color(0xFFFAF9F5)
+private val FlyoutActiveRowBgLight = Color(0xFFFFFBF0)
 
 /**
- * Clean `Aa` Zoom Popover Slider (`80%` to `135%`, step `5%`, with `−`, `+`, and `Reset`)
- * that dynamically scales Arabic Mushaf text, Word-by-Word cells, Translation, and Tafseer text.
+ * Clean `Aa` Zoom Popover (`winZoom`, `214.dp` wide, `80%`–`135%`, step `5%`, `24.dp` `−`/`+`, `Reset`).
  */
 @Composable
 fun ReaderZoomPopoverDialog(
@@ -87,22 +99,20 @@ fun ReaderZoomPopoverDialog(
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
     Surface(
-      shape = PopoverShape,
+      shape = RoundedCornerShape(12.dp),
       color = MaterialTheme.colorScheme.surface,
       shadowElevation = 8.dp,
       modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 24.dp)
-        .border(1.dp, noorColors.cardBorder, PopoverShape)
+        .width(214.dp)
+        .border(1.dp, noorColors.cardBorder, RoundedCornerShape(12.dp))
         .testTag("reader_zoom_popover")
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+          .padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        // Header: "Text Size (Aa)" + Percentage + Reset + Close
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -110,86 +120,56 @@ fun ReaderZoomPopoverDialog(
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
             Text(
               text = "Text Size",
               fontFamily = FontFamily.SansSerif,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Bold,
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface
             )
-            Box(
-              modifier = Modifier
-                .clip(SmallPillShape)
-                .background(noorColors.badgeBackground)
-                .border(1.dp, noorColors.badgeBorder, SmallPillShape)
-                .padding(horizontal = 7.dp, vertical = 2.dp)
-            ) {
-              Text(
-                text = String.format(Locale.US, "%d%%", scalePercent),
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = accentColor,
-                modifier = Modifier.testTag("zoom_percent_label")
-              )
-            }
+            Text(
+              text = String.format(Locale.US, "%d%%", scalePercent),
+              fontFamily = FontFamily.SansSerif,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              modifier = Modifier.testTag("zoom_percent_label")
+            )
           }
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(5.dp))
+              .background(noorColors.homeSubtleSurface)
+              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(5.dp))
+              .clickable(onClick = onReset)
+              .padding(horizontal = 7.dp, vertical = 2.5.dp)
+              .testTag("zoom_reset_button")
           ) {
-            Box(
-              modifier = Modifier
-                .clip(SmallPillShape)
-                .background(noorColors.homeSubtleSurface)
-                .border(1.dp, noorColors.cardBorder, SmallPillShape)
-                .clickable(onClick = onReset)
-                .padding(horizontal = 9.dp, vertical = 4.dp)
-                .testTag("zoom_reset_button")
-            ) {
-              Text(
-                text = "Reset",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-              )
-            }
-
-            Box(
-              modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(noorColors.homeSubtleSurface)
-                .clickable(onClick = onDismiss),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Close Zoom",
-                tint = noorColors.mutedText,
-                modifier = Modifier.size(14.dp)
-              )
-            }
+            Text(
+              text = "Reset",
+              fontFamily = FontFamily.SansSerif,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSurface
+            )
           }
         }
 
-        // Controls: `−` button, 80%–135% (5% step) slider, `+` button
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           val canDecrease = scalePercent > 80
           Box(
             modifier = Modifier
-              .size(32.dp)
-              .clip(CircleShape)
+              .size(24.dp)
+              .clip(RoundedCornerShape(6.dp))
               .background(noorColors.homeSubtleSurface)
-              .border(1.dp, noorColors.cardBorder, CircleShape)
+              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(6.dp))
               .clickable(enabled = canDecrease) {
                 onScaleChange(((scalePercent - 5).coerceAtLeast(80)) / 100f)
               }
@@ -200,7 +180,7 @@ fun ReaderZoomPopoverDialog(
               imageVector = Icons.Default.Remove,
               contentDescription = "Decrease text size",
               tint = if (canDecrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-              modifier = Modifier.size(16.dp)
+              modifier = Modifier.size(13.dp)
             )
           }
 
@@ -211,7 +191,7 @@ fun ReaderZoomPopoverDialog(
               onScaleChange(snappedPercent.coerceIn(80, 135) / 100f)
             },
             valueRange = 0.80f..1.35f,
-            steps = 10, // 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135 (11 intervals => 10 interior steps)
+            steps = 10,
             colors = SliderDefaults.colors(
               thumbColor = accentColor,
               activeTrackColor = accentColor,
@@ -219,16 +199,17 @@ fun ReaderZoomPopoverDialog(
             ),
             modifier = Modifier
               .weight(1f)
+              .height(24.dp)
               .testTag("zoom_slider")
           )
 
           val canIncrease = scalePercent < 135
           Box(
             modifier = Modifier
-              .size(32.dp)
-              .clip(CircleShape)
+              .size(24.dp)
+              .clip(RoundedCornerShape(6.dp))
               .background(noorColors.homeSubtleSurface)
-              .border(1.dp, noorColors.cardBorder, CircleShape)
+              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(6.dp))
               .clickable(enabled = canIncrease) {
                 onScaleChange(((scalePercent + 5).coerceAtMost(135)) / 100f)
               }
@@ -239,112 +220,109 @@ fun ReaderZoomPopoverDialog(
               imageVector = Icons.Default.Add,
               contentDescription = "Increase text size",
               tint = if (canIncrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-              modifier = Modifier.size(16.dp)
+              modifier = Modifier.size(13.dp)
             )
           }
         }
-
-        Text(
-          text = "Scales Arabic Mushaf, Word-by-Word cards, Translation, and Tafseer (80% – 135%).",
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 11.sp,
-          color = noorColors.mutedText
-        )
       }
     }
   }
 }
 
 /**
- * 2-Step Cascading Menu for `Tafseer ▸`:
- * - Step 1: Select language (`Arabic`, `English`, `Urdu`) + Show/Hide Tafseer toggle
- * - Step 2: Select Tafsir book for that language
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Tafseer** (20 Ahle Sunnat Books):
+ * - `fly1` (`102.dp` width): Arabic (11), English (6), اردو (3) with `2.5.dp` left gold bar & `▸`
+ * - `fly2` (`176.dp–228.dp` width): scrollable book list with title, author, gold `fb-src` badge & gold `✓`
  */
 @Composable
-fun TafseerCascadingMenuDialog(
+fun TafseerCascadingFlyoutOverlay(
+  visible: Boolean,
+  anchorTopPadding: Dp,
   selectedBook: TafsirBook,
-  isTafsirVisible: Boolean,
-  onToggleTafsirVisible: (Boolean) -> Unit,
   onSelectBook: (TafsirBook) -> Unit,
   onDismiss: () -> Unit
 ) {
-  var selectedLanguageStep by remember { mutableStateOf<ReaderTextLanguage?>(null) }
+  if (visible) {
+    BackHandler(onBack = onDismiss)
+  }
 
-  CascadingMenuShell(
-    title = "Tafseer",
-    stepLanguage = selectedLanguageStep,
-    onBackToLanguages = { selectedLanguageStep = null },
-    onDismiss = onDismiss,
-    testTag = "tafseer_cascading_menu",
-    headerExtra = {
-      val noorColors = LocalNoorColors.current
+  var activeLang by remember(visible, selectedBook.language) {
+    mutableStateOf(selectedBook.language)
+  }
+
+  AnimatedVisibility(
+    visible = visible,
+    enter = fadeIn(tween(130)) + scaleIn(
+      initialScale = 0.96f,
+      transformOrigin = TransformOrigin(0.12f, 0f),
+      animationSpec = tween(150)
+    ),
+    exit = fadeOut(tween(110)) + scaleOut(
+      targetScale = 0.97f,
+      transformOrigin = TransformOrigin(0.12f, 0f),
+      animationSpec = tween(110)
+    ),
+    modifier = Modifier.fillMaxSize()
+  ) {
+    BoxWithConstraints(
+      modifier = Modifier
+        .fillMaxSize()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .testTag("tafseer_cascading_menu")
+    ) {
+      val maxFlyoutHeight = maxHeight * 0.62f
+      val fly2Width = (maxWidth - 20.dp - 102.dp - 4.dp).coerceIn(176.dp, 228.dp)
+
       Row(
         modifier = Modifier
-          .fillMaxWidth()
-          .clip(PopoverItemShape)
-          .background(noorColors.homeSubtleSurface)
-          .border(1.dp, noorColors.cardBorder, PopoverItemShape)
-          .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Show Tafseer on Ayahs",
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-          )
-          Text(
-            text = selectedBook.name,
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 11.sp,
-            color = noorColors.mutedText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
-        Switch(
-          checked = isTafsirVisible,
-          onCheckedChange = onToggleTafsirVisible,
-          colors = SwitchDefaults.colors(
-            checkedThumbColor = if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White,
-            checkedTrackColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+          .padding(top = anchorTopPadding + 2.dp, start = 10.dp, end = 10.dp)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
           ),
-          modifier = Modifier.testTag("tafseer_visibility_switch")
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top
+      ) {
+        // Step 1: `fly1` Language Menu (`102.dp` width)
+        Fly1LanguagePanel(
+          headerText = "Tafseer",
+          activeLanguage = activeLang,
+          countForLanguage = { lang -> ReaderTextCatalog.tafsirsForLanguage(lang).size },
+          maxHeight = maxFlyoutHeight,
+          onSelectLanguage = { activeLang = it },
+          testTagPrefix = "tafseer"
         )
-      }
-    }
-  ) { activeLang ->
-    if (activeLang == null) {
-      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        ReaderTextCatalog.TAFSIR_LANGUAGE_ORDER.forEach { lang ->
-          val booksCount = ReaderTextCatalog.tafsirsForLanguage(lang).size
-          CascadingLanguageRow(
-            language = lang,
-            booksCount = booksCount,
-            isActiveLanguage = selectedBook.language == lang,
-            onClick = { selectedLanguageStep = lang },
-            testTag = "tafseer_lang_${lang.badge.lowercase()}"
-          )
-        }
-      }
-    } else {
-      val books = ReaderTextCatalog.tafsirsForLanguage(activeLang)
-      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        books.forEach { book ->
-          CascadingBookRow(
-            title = book.name,
-            subtitle = book.subtitle,
-            isRtl = book.language.isRtl,
-            isSelected = selectedBook.id == book.id && isTafsirVisible,
-            onClick = {
-              onSelectBook(book)
-              onDismiss()
-            },
-            testTag = "tafseer_book_${book.id}"
-          )
+
+        // Step 2: `fly2` Book List (`176.dp–228.dp` width)
+        val books = remember(activeLang) { ReaderTextCatalog.tafsirsForLanguage(activeLang) }
+        FlyoutPopupContainer(
+          width = fly2Width,
+          maxHeight = maxFlyoutHeight,
+          headerText = ReaderTextCatalog.tafsirFly2Header(activeLang),
+          headerIsRtl = activeLang.isRtl,
+          headerLanguage = activeLang,
+          testTag = "tafseer_fly2_panel"
+        ) {
+          books.forEachIndexed { idx, book ->
+            Fly2BookRow(
+              title = book.name,
+              author = book.author,
+              sourceBadge = book.sourceBadge,
+              language = book.language,
+              isSelected = book.id == selectedBook.id,
+              showBottomDivider = idx < books.lastIndex,
+              onClick = {
+                onSelectBook(book)
+                onDismiss()
+              },
+              testTag = "tafseer_book_${book.id}"
+            )
+          }
         }
       }
     }
@@ -352,321 +330,585 @@ fun TafseerCascadingMenuDialog(
 }
 
 /**
- * 2-Step Cascading Menu for `Translation ▸`:
- * - Step 1: Select language (`English`, `Urdu`, `Arabic`)
- * - Step 2: Select Translation book for that language
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Translation** (25 Ahle Sunnat Books):
+ * - `fly1` (`102.dp` width): Arabic (4), English (13), اردو (8) with `2.5.dp` left gold bar & `▸`
+ * - `fly2` (`176.dp–228.dp` width): scrollable book list with title, author, gold `fb-src` badge & gold `✓`
  */
 @Composable
-fun TranslationCascadingMenuDialog(
+fun TranslationCascadingFlyoutOverlay(
+  visible: Boolean,
+  anchorTopPadding: Dp,
   selectedBook: TranslationBook,
   onSelectBook: (TranslationBook) -> Unit,
   onDismiss: () -> Unit
 ) {
-  var selectedLanguageStep by remember { mutableStateOf<ReaderTextLanguage?>(null) }
+  if (visible) {
+    BackHandler(onBack = onDismiss)
+  }
 
-  CascadingMenuShell(
-    title = "Translation",
-    stepLanguage = selectedLanguageStep,
-    onBackToLanguages = { selectedLanguageStep = null },
-    onDismiss = onDismiss,
-    testTag = "translation_cascading_menu"
-  ) { activeLang ->
-    if (activeLang == null) {
-      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        ReaderTextCatalog.TRANSLATION_LANGUAGE_ORDER.forEach { lang ->
-          val booksCount = ReaderTextCatalog.translationsForLanguage(lang).size
-          CascadingLanguageRow(
-            language = lang,
-            booksCount = booksCount,
-            isActiveLanguage = selectedBook.language == lang,
-            onClick = { selectedLanguageStep = lang },
-            testTag = "translation_lang_${lang.badge.lowercase()}"
-          )
-        }
-      }
-    } else {
-      val books = ReaderTextCatalog.translationsForLanguage(activeLang)
-      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        books.forEach { book ->
-          CascadingBookRow(
-            title = book.name,
-            subtitle = book.subtitle,
-            isRtl = book.language.isRtl,
-            isSelected = selectedBook.id == book.id,
-            onClick = {
-              onSelectBook(book)
-              onDismiss()
-            },
-            testTag = "translation_book_${book.id}"
-          )
+  var activeLang by remember(visible, selectedBook.language) {
+    mutableStateOf(selectedBook.language)
+  }
+
+  AnimatedVisibility(
+    visible = visible,
+    enter = fadeIn(tween(130)) + scaleIn(
+      initialScale = 0.96f,
+      transformOrigin = TransformOrigin(0.35f, 0f),
+      animationSpec = tween(150)
+    ),
+    exit = fadeOut(tween(110)) + scaleOut(
+      targetScale = 0.97f,
+      transformOrigin = TransformOrigin(0.35f, 0f),
+      animationSpec = tween(110)
+    ),
+    modifier = Modifier.fillMaxSize()
+  ) {
+    BoxWithConstraints(
+      modifier = Modifier
+        .fillMaxSize()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .testTag("translation_cascading_menu")
+    ) {
+      val maxFlyoutHeight = maxHeight * 0.62f
+      val fly2Width = (maxWidth - 20.dp - 102.dp - 4.dp).coerceIn(176.dp, 228.dp)
+      val totalWidth = 102.dp + 4.dp + fly2Width
+      val idealStart = (maxWidth * 0.25f).coerceAtMost((maxWidth - totalWidth - 10.dp).coerceAtLeast(10.dp))
+
+      Row(
+        modifier = Modifier
+          .padding(top = anchorTopPadding + 2.dp, start = idealStart, end = 10.dp)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
+          ),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top
+      ) {
+        // Step 1: `fly1` Language Menu (`102.dp` width)
+        Fly1LanguagePanel(
+          headerText = "Translation",
+          activeLanguage = activeLang,
+          countForLanguage = { lang -> ReaderTextCatalog.translationsForLanguage(lang).size },
+          maxHeight = maxFlyoutHeight,
+          onSelectLanguage = { activeLang = it },
+          testTagPrefix = "translation"
+        )
+
+        // Step 2: `fly2` Book List (`176.dp–228.dp` width)
+        val books = remember(activeLang) { ReaderTextCatalog.translationsForLanguage(activeLang) }
+        FlyoutPopupContainer(
+          width = fly2Width,
+          maxHeight = maxFlyoutHeight,
+          headerText = ReaderTextCatalog.translationFly2Header(activeLang),
+          headerIsRtl = activeLang.isRtl,
+          headerLanguage = activeLang,
+          testTag = "translation_fly2_panel"
+        ) {
+          books.forEachIndexed { idx, book ->
+            Fly2BookRow(
+              title = book.name,
+              author = book.author,
+              sourceBadge = book.sourceBadge,
+              language = book.language,
+              isSelected = book.id == selectedBook.id,
+              showBottomDivider = idx < books.lastIndex,
+              onClick = {
+                onSelectBook(book)
+                onDismiss()
+              },
+              testTag = "translation_book_${book.id}"
+            )
+          }
         }
       }
     }
   }
 }
 
+/**
+ * Anchored Qari Dropdown (`Select Qari`, width `202.dp`) containing the 6 curated reciters.
+ */
 @Composable
-private fun CascadingMenuShell(
-  title: String,
-  stepLanguage: ReaderTextLanguage?,
-  onBackToLanguages: () -> Unit,
-  onDismiss: () -> Unit,
-  testTag: String,
-  headerExtra: (@Composable () -> Unit)? = null,
-  content: @Composable (ReaderTextLanguage?) -> Unit
+fun QariDropdownFlyoutOverlay(
+  visible: Boolean,
+  anchorTopPadding: Dp,
+  selectedQariId: String,
+  onSelectQariEntry: (QariDropdownEntry) -> Unit,
+  onDismiss: () -> Unit
 ) {
-  val noorColors = LocalNoorColors.current
+  if (visible) {
+    BackHandler(onBack = onDismiss)
+  }
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false)
+  AnimatedVisibility(
+    visible = visible,
+    enter = fadeIn(tween(130)) + scaleIn(
+      initialScale = 0.96f,
+      transformOrigin = TransformOrigin(0.78f, 0f),
+      animationSpec = tween(150)
+    ),
+    exit = fadeOut(tween(110)) + scaleOut(
+      targetScale = 0.97f,
+      transformOrigin = TransformOrigin(0.78f, 0f),
+      animationSpec = tween(110)
+    ),
+    modifier = Modifier.fillMaxSize()
   ) {
-    Surface(
-      shape = PopoverShape,
-      color = MaterialTheme.colorScheme.surface,
-      shadowElevation = 8.dp,
+    BoxWithConstraints(
       modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 24.dp)
-        .border(1.dp, noorColors.cardBorder, PopoverShape)
-        .testTag(testTag)
+        .fillMaxSize()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .testTag("qari_dropdown_menu")
     ) {
-      Column(
+      val maxFlyoutHeight = maxHeight * 0.62f
+      val endOffset = if (maxWidth < 375.dp) 12.dp else 44.dp
+
+      Box(
         modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+          .align(Alignment.TopEnd)
+          .padding(top = anchorTopPadding + 2.dp, end = endOffset)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
+          )
       ) {
-        // Header bar with Back arrow on Step 2
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+        FlyoutPopupContainer(
+          width = 202.dp,
+          maxHeight = maxFlyoutHeight,
+          headerText = "Select Qari",
+          headerIsRtl = false,
+          headerLanguage = ReaderTextLanguage.ENGLISH,
+          testTag = "qari_dropdown_panel"
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            if (stepLanguage != null) {
-              Box(
+          val noorColors = LocalNoorColors.current
+          val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+
+          ReaderTextCatalog.QARI_DROPDOWN_ENTRIES.forEachIndexed { idx, entry ->
+            val isSelected = entry.qariId == selectedQariId
+            val rowBg = if (isSelected) {
+              if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
+            } else {
+              Color.Transparent
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Row(
                 modifier = Modifier
-                  .size(28.dp)
-                  .clip(CircleShape)
-                  .background(noorColors.homeSubtleSurface)
-                  .clickable(onClick = onBackToLanguages)
-                  .testTag("${testTag}_back"),
-                contentAlignment = Alignment.Center
+                  .fillMaxWidth()
+                  .background(rowBg)
+                  .clickable {
+                    onSelectQariEntry(entry)
+                    onDismiss()
+                  }
+                  .padding(vertical = 7.dp, horizontal = 10.dp)
+                  .testTag("qari_item_${entry.qariId}"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(
-                  imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                  contentDescription = "Back to Languages",
-                  tint = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(15.dp)
+                Column(
+                  modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp),
+                  verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                ) {
+                  Text(
+                    text = entry.displayTitle,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected && !noorColors.isDark) Style4EGoldInkLight else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                  Text(
+                    text = entry.subtitle,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 10.sp,
+                    color = noorColors.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+
+                if (isSelected) {
+                  Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected Qari",
+                    tint = goldColor,
+                    modifier = Modifier.size(14.dp)
+                  )
+                }
+              }
+
+              if (idx < ReaderTextCatalog.QARI_DROPDOWN_ENTRIES.lastIndex) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(noorColors.cardBorder.copy(alpha = 0.7f))
                 )
               }
             }
-            Column {
-              Text(
-                text = if (stepLanguage == null) "$title • Select Language" else "$title • ${stepLanguage.displayName}",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-              )
-              Text(
-                text = if (stepLanguage == null) "Step 1 of 2" else "Step 2 of 2 — Choose Book",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 10.5.sp,
-                color = noorColors.mutedText
-              )
-            }
           }
+        }
+      }
+    }
+  }
+}
 
+/**
+ * Step 1 Language Menu (`fly1`, width `102.dp`, `32.dp` row height, `2.5.dp` left gold active bar).
+ */
+@Composable
+private fun Fly1LanguagePanel(
+  headerText: String,
+  activeLanguage: ReaderTextLanguage,
+  countForLanguage: (ReaderTextLanguage) -> Int,
+  maxHeight: Dp,
+  onSelectLanguage: (ReaderTextLanguage) -> Unit,
+  testTagPrefix: String
+) {
+  val noorColors = LocalNoorColors.current
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+
+  FlyoutPopupContainer(
+    width = 102.dp,
+    maxHeight = maxHeight,
+    headerText = headerText,
+    headerIsRtl = false,
+    headerLanguage = ReaderTextLanguage.ENGLISH,
+    testTag = "${testTagPrefix}_fly1_panel"
+  ) {
+    ReaderTextCatalog.FLY1_LANGUAGE_ORDER.forEachIndexed { idx, lang ->
+      val isActive = lang == activeLanguage
+      val count = countForLanguage(lang)
+      val rowBg = if (isActive) {
+        if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.15f) else FlyoutActiveRowBgLight
+      } else {
+        Color.Transparent
+      }
+
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .background(rowBg)
+            .clickable { onSelectLanguage(lang) }
+            .testTag("${testTagPrefix}_lang_${lang.badge.lowercase()}"),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          // Active left `2.5.dp` gold indicator bar
           Box(
             modifier = Modifier
-              .size(26.dp)
-              .clip(CircleShape)
-              .background(noorColors.homeSubtleSurface)
-              .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center
+              .width(2.5.dp)
+              .height(32.dp)
+              .background(if (isActive) goldColor else Color.Transparent)
+          )
+
+          Row(
+            modifier = Modifier
+              .weight(1f)
+              .padding(start = 7.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Icon(
-              imageVector = Icons.Default.Close,
-              contentDescription = "Close",
-              tint = noorColors.mutedText,
-              modifier = Modifier.size(14.dp)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(3.dp),
+              modifier = Modifier.weight(1f)
+            ) {
+              val isUrdu = lang == ReaderTextLanguage.URDU
+              Text(
+                text = lang.fly1Label,
+                fontFamily = if (isUrdu) NotoNastaliqUrduFontFamily else FontFamily.SansSerif,
+                fontSize = if (isUrdu) 14.5.sp else 12.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isActive) {
+                  if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight
+                } else {
+                  MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1
+              )
+              Text(
+                text = String.format(Locale.US, "(%d)", count),
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Normal,
+                color = if (isActive) goldColor else noorColors.mutedText,
+                maxLines = 1
+              )
+            }
+
+            FlyoutTriangleArrow(
+              color = if (isActive) goldColor else noorColors.mutedText,
+              modifier = Modifier.size(6.dp)
             )
           }
         }
 
-        if (headerExtra != null && stepLanguage == null) {
-          headerExtra()
-        }
-
-        AnimatedContent(
-          targetState = stepLanguage,
-          transitionSpec = {
-            fadeIn(tween(150)) togetherWith fadeOut(tween(120))
-          },
-          label = "cascading_menu_step"
-        ) { activeLang ->
-          content(activeLang)
+        if (idx < ReaderTextCatalog.FLY1_LANGUAGE_ORDER.lastIndex) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(1.dp)
+              .background(noorColors.cardBorder.copy(alpha = 0.65f))
+          )
         }
       }
     }
   }
 }
 
+/**
+ * Shared popup shell (`6.dp` corner radius, `1.dp` strong border, `12.dp` shadow elevation,
+ * `maxHeight` 62% of screen with vertical scrolling, warm `f-head` header bar `5.dp x 10.dp`).
+ */
 @Composable
-private fun CascadingLanguageRow(
-  language: ReaderTextLanguage,
-  booksCount: Int,
-  isActiveLanguage: Boolean,
-  onClick: () -> Unit,
-  testTag: String
+private fun FlyoutPopupContainer(
+  width: Dp,
+  maxHeight: Dp,
+  headerText: String,
+  headerIsRtl: Boolean,
+  headerLanguage: ReaderTextLanguage,
+  testTag: String,
+  content: @Composable () -> Unit
 ) {
   val noorColors = LocalNoorColors.current
-  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val strongBorder = if (noorColors.isDark) {
+    noorColors.cardBorder.copy(alpha = 1f)
+  } else {
+    Color(0xFFCFC8B8)
+  }
+  val headerBg = if (noorColors.isDark) noorColors.homeSubtleSurface else FlyoutHeaderWarmLight
 
-  Row(
+  Surface(
+    shape = FlyoutShape,
+    color = MaterialTheme.colorScheme.surface,
+    shadowElevation = 12.dp,
     modifier = Modifier
-      .fillMaxWidth()
-      .clip(PopoverItemShape)
-      .background(if (isActiveLanguage) noorColors.badgeBackground else noorColors.homeSubtleSurface)
-      .border(
-        width = 1.dp,
-        color = if (isActiveLanguage) accentColor else noorColors.cardBorder,
-        shape = PopoverItemShape
-      )
-      .clickable(onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 11.dp)
-      .testTag(testTag),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
+      .width(width)
+      .heightIn(max = maxHeight)
+      .border(1.dp, strongBorder, FlyoutShape)
+      .testTag(testTag)
   ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // Header bar (`f-head`): `5.dp x 10.dp` padding, `10.sp` gold text on warm tint, `1.dp` divider
       Box(
         modifier = Modifier
-          .clip(SmallPillShape)
-          .background(if (isActiveLanguage) accentColor else MaterialTheme.colorScheme.surface)
-          .border(1.dp, if (isActiveLanguage) accentColor else noorColors.cardBorder, SmallPillShape)
-          .padding(horizontal = 7.dp, vertical = 3.dp)
+          .fillMaxWidth()
+          .background(headerBg)
+          .padding(vertical = 5.dp, horizontal = 10.dp)
       ) {
-        Text(
-          text = language.badge,
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 10.5.sp,
-          fontWeight = FontWeight.Bold,
-          color = if (isActiveLanguage) {
-            if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White
-          } else {
-            MaterialTheme.colorScheme.onSurface
-          }
-        )
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (headerIsRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+          Text(
+            text = headerText,
+            fontFamily = when (headerLanguage) {
+              ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+              ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+              ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+            },
+            fontSize = if (headerLanguage == ReaderTextLanguage.URDU) 12.sp else 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (headerIsRtl) 0.sp else 0.25.sp,
+            color = goldColor,
+            textAlign = if (headerIsRtl) TextAlign.Right else TextAlign.Left,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
       }
 
-      Column {
-        Text(
-          text = language.displayName,
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-          text = String.format(Locale.US, "%d available", booksCount),
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 11.sp,
-          color = noorColors.mutedText
-        )
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(noorColors.cardBorder)
+      )
+
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+      ) {
+        content()
       }
     }
-
-    Icon(
-      imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-      contentDescription = "Choose ${language.displayName} books",
-      tint = if (isActiveLanguage) accentColor else noorColors.mutedText,
-      modifier = Modifier.size(18.dp)
-    )
   }
 }
 
+/**
+ * Step 2 Book List row (`7.dp x 10.dp` padding, `1.dp` divider):
+ * - Urdu: RTL, `Noto Nastaliq Urdu` (`16.sp` title, `12.5.sp` author, `line-height 1.95`)
+ * - Arabic: RTL, `Noto Naskh Arabic` (`13.5.sp` title, `11.sp` author)
+ * - English: LTR, Roboto (`12.sp` title, `10.5.sp` author)
+ * - Gold API source pill badge (`fb-src`, `9.sp`, `3.dp` radius) + gold checkmark `✓` on selected book
+ */
 @Composable
-private fun CascadingBookRow(
+private fun Fly2BookRow(
   title: String,
-  subtitle: String,
-  isRtl: Boolean,
+  author: String,
+  sourceBadge: String,
+  language: ReaderTextLanguage,
   isSelected: Boolean,
+  showBottomDivider: Boolean,
   onClick: () -> Unit,
   testTag: String
 ) {
   val noorColors = LocalNoorColors.current
-  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val isRtl = language.isRtl
 
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(PopoverItemShape)
-      .background(if (isSelected) noorColors.badgeBackground else noorColors.homeSubtleSurface)
-      .border(
-        width = 1.dp,
-        color = if (isSelected) accentColor else noorColors.cardBorder,
-        shape = PopoverItemShape
-      )
-      .clickable(onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 10.dp)
-      .testTag(testTag),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
-  ) {
-    CompositionLocalProvider(
-      LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+  val rowBg = if (isSelected) {
+    if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
+  } else {
+    Color.Transparent
+  }
+
+  val titleFont = when (language) {
+    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+  }
+  val titleSize = when (language) {
+    ReaderTextLanguage.URDU -> 16.sp
+    ReaderTextLanguage.ARABIC -> 13.5.sp
+    ReaderTextLanguage.ENGLISH -> 12.sp
+  }
+  val titleLineHeight = when (language) {
+    ReaderTextLanguage.URDU -> (16f * 1.95f).sp
+    ReaderTextLanguage.ARABIC -> (13.5f * 1.55f).sp
+    ReaderTextLanguage.ENGLISH -> 15.5.sp
+  }
+  val authorSize = when (language) {
+    ReaderTextLanguage.URDU -> 12.5.sp
+    ReaderTextLanguage.ARABIC -> 11.sp
+    ReaderTextLanguage.ENGLISH -> 10.5.sp
+  }
+  val authorLineHeight = when (language) {
+    ReaderTextLanguage.URDU -> (12.5f * 1.95f).sp
+    ReaderTextLanguage.ARABIC -> (11f * 1.55f).sp
+    ReaderTextLanguage.ENGLISH -> 13.5.sp
+  }
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(rowBg)
+        .clickable(onClick = onClick)
+        .padding(vertical = 7.dp, horizontal = 10.dp)
+        .testTag(testTag),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
     ) {
       Column(
         modifier = Modifier
           .weight(1f)
-          .padding(end = 8.dp)
+          .padding(end = 6.dp),
+        horizontalAlignment = if (isRtl) Alignment.End else Alignment.Start
       ) {
-        Text(
-          text = title,
-          fontFamily = FontFamily.SansSerif,
-          fontSize = if (isRtl) 15.sp else 13.5.sp,
-          fontWeight = FontWeight.Bold,
-          color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = subtitle,
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 11.sp,
-          color = noorColors.mutedText,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-    }
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+          Text(
+            text = title,
+            fontFamily = titleFont,
+            fontSize = titleSize,
+            lineHeight = titleLineHeight,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected && !noorColors.isDark) Style4EGoldInkLight else MaterialTheme.colorScheme.onSurface,
+            textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+          )
 
-    Box(
-      modifier = Modifier
-        .size(20.dp)
-        .clip(CircleShape)
-        .background(if (isSelected) accentColor else Color.Transparent)
-        .border(1.5.dp, if (isSelected) accentColor else noorColors.cardBorder, CircleShape),
-      contentAlignment = Alignment.Center
-    ) {
+          Text(
+            text = author,
+            fontFamily = titleFont,
+            fontSize = authorSize,
+            lineHeight = authorLineHeight,
+            fontWeight = FontWeight.Normal,
+            color = noorColors.mutedText,
+            textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
+
+        Spacer(modifier = Modifier.height(3.dp))
+
+        // Gold API source pill badge (`fb-src`, `9.sp`, `3.dp` radius)
+        Box(
+          modifier = Modifier
+            .clip(SourceBadgeShape)
+            .background(goldColor.copy(alpha = if (noorColors.isDark) 0.16f else 0.11f))
+            .border(0.75.dp, goldColor.copy(alpha = 0.45f), SourceBadgeShape)
+            .padding(horizontal = 4.5.dp, vertical = 1.dp)
+        ) {
+          Text(
+            text = sourceBadge,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+
       if (isSelected) {
         Icon(
           imageVector = Icons.Default.Check,
           contentDescription = "Selected",
-          tint = if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White,
-          modifier = Modifier.size(13.dp)
+          tint = goldColor,
+          modifier = Modifier.size(14.dp)
         )
       }
     }
+
+    if (showBottomDivider) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(noorColors.cardBorder.copy(alpha = 0.7f))
+      )
+    }
+  }
+}
+
+@Composable
+private fun FlyoutTriangleArrow(
+  color: Color,
+  modifier: Modifier = Modifier
+) {
+  Canvas(modifier = modifier) {
+    val path = Path().apply {
+      moveTo(size.width * 0.22f, size.height * 0.12f)
+      lineTo(size.width * 0.86f, size.height * 0.50f)
+      lineTo(size.width * 0.22f, size.height * 0.88f)
+      close()
+    }
+    drawPath(path = path, color = color)
   }
 }

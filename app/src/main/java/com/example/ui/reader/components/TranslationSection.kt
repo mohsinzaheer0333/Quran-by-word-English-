@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,36 +46,58 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.QuranRepositoryImpl
+import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.NotoNaskhArabicFontFamily
+import com.example.ui.theme.NotoNastaliqUrduFontFamily
 
 private val TafseerInnerBoxShape = RoundedCornerShape(7.dp)
 private val ClosePillShape = RoundedCornerShape(4.dp)
 private val DashedBorderEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
+private val Style4EGold = Color(0xFFB6862C)
 
 /**
- * Full Translation Section separated by a `1.dp` top divider:
+ * Full Translation Section directly below `wbw-grid`:
+ * - Separated by a `1.dp` top divider
  * - Selected translator's name (`10.5.sp` gold)
- * - Translation text:
- *   * `Merriweather` (`13.5.sp * pageScale`, LTR) for English
- *   * `Noto Naskh Arabic` (`16.5.sp * pageScale`, RTL) for Urdu/Arabic
- * - All `<sup>` footnote tags stripped cleanly
+ * - Language-authentic typography scaled by `pageScale`:
+ *   * English (LTR): `Merriweather` (`13.5.sp * pageScale`)
+ *   * Urdu (RTL): `Noto Nastaliq Urdu` (`15.5.sp * pageScale`, generous line-height `2.2`)
+ *   * Arabic (RTL): `Noto Naskh Arabic` (`16.5.sp * pageScale`, line-height `1.85`)
  */
 @Composable
 fun TranslationSection(
   translation: String,
   pageScale: Float = 1.0f,
   label: String = "Saheeh International",
-  isRtl: Boolean = false,
+  language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
+  isUsingFallbackEnglish: Boolean = false,
+  isLoading: Boolean = false,
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
   val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
   val cleanTranslation = QuranRepositoryImpl.stripTranslationFootnotes(translation)
 
-  val textSizeSp = if (isRtl) (16.5f * effectiveScale) else (13.5f * effectiveScale)
-  val lineHeightSp = if (isRtl) (textSizeSp * 1.85f) else (textSizeSp * 1.62f)
+  val effectiveLanguage = if (isUsingFallbackEnglish) ReaderTextLanguage.ENGLISH else language
+  val isRtl = effectiveLanguage.isRtl
+  val fontFamily = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
+  }
+  val textSizeSp = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
+    ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
+    ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
+  }
+  val lineHeightSp = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> textSizeSp * 2.25f
+    ReaderTextLanguage.ARABIC -> textSizeSp * 1.85f
+    ReaderTextLanguage.ENGLISH -> textSizeSp * 1.62f
+  }
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -86,31 +109,51 @@ fun TranslationSection(
           .background(noorColors.cardBorder)
       )
 
-      Spacer(modifier = Modifier.height(9.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // Selected translator's name (`10.5.sp` gold)
-      Text(
-        text = label,
-        fontFamily = FontFamily.SansSerif,
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.25.sp,
-        color = noorColors.primaryGold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+      // Selected translator's name (`10.5.sp` gold) + smooth loading indicator while fetching
+      Row(
         modifier = Modifier.fillMaxWidth(),
-        textAlign = if (isRtl) TextAlign.Right else TextAlign.Left
-      )
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = label,
+          fontFamily = when {
+            isUsingFallbackEnglish -> FontFamily.SansSerif
+            language == ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+            language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+            else -> FontFamily.SansSerif
+          },
+          fontSize = if (!isUsingFallbackEnglish && language == ReaderTextLanguage.URDU) 12.sp else 10.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = if (isRtl) 0.sp else 0.2.sp,
+          color = goldColor,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+          textAlign = if (isRtl) TextAlign.Right else TextAlign.Left
+        )
+
+        if (isLoading) {
+          CircularProgressIndicator(
+            strokeWidth = 1.6.dp,
+            color = goldColor,
+            modifier = Modifier
+              .padding(start = 6.dp)
+              .size(11.dp)
+          )
+        }
+      }
 
       Spacer(modifier = Modifier.height(4.dp))
 
-      // Translation text (`Merriweather` 13.5.sp*pageScale LTR | `Noto Naskh Arabic` 16.5.sp*pageScale RTL)
       CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
       ) {
         Text(
           text = cleanTranslation,
-          fontFamily = if (isRtl) NotoNaskhArabicFontFamily else MerriweatherFontFamily,
+          fontFamily = fontFamily,
           fontSize = textSizeSp.sp,
           fontWeight = FontWeight.Normal,
           lineHeight = lineHeightSp.sp,
@@ -124,11 +167,10 @@ fun TranslationSection(
 }
 
 /**
- * Expandable Per-Ayah Tafseer Drawer:
- * - Smoothly expands a dashed-border section at the bottom of the Ayah card
- * - Header: Selected Tafsir title & author (`11.5.sp`) + `Close ✕` button
- * - Body: Subtle rounded box containing Tafsir text in `Merriweather` (LTR for English)
- *   or `Noto Naskh Arabic` (RTL for Arabic/Urdu), scaled dynamically by `pageScale`.
+ * Expandable Per-Ayah Tafseer Drawer at the bottom of the Ayah card:
+ * - Smoothly expands a dashed-border section showing Tafsir title & author (`11.5.sp`) + `Close ✕`
+ * - Renders Tafsir text inside a subtle rounded box in `Merriweather` (English LTR),
+ *   `Noto Nastaliq Urdu` (Urdu RTL), or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
  */
 @Composable
 fun TafseerSection(
@@ -138,20 +180,35 @@ fun TafseerSection(
   tafseerText: String?,
   isLoading: Boolean,
   pageScale: Float = 1.0f,
-  isRtl: Boolean = false,
+  language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   onClose: () -> Unit,
   verseTag: String = "",
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
-  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
-  val dashColor = accentColor.copy(alpha = if (noorColors.isDark) 0.45f else 0.40f)
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val accentColor = if (noorColors.isDark) noorColors.primaryGold else Color(0xFF7A5410)
+  val dashColor = goldColor.copy(alpha = if (noorColors.isDark) 0.45f else 0.48f)
   val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
   val hasContent = !tafseerText.isNullOrBlank()
-  val renderRtl = isRtl && hasContent
+  val renderLanguage = if (hasContent) language else ReaderTextLanguage.ENGLISH
+  val renderRtl = renderLanguage.isRtl
 
-  val bodySizeSp = if (renderRtl) (16.5f * effectiveScale) else (13.5f * effectiveScale)
-  val bodyLineHeightSp = if (renderRtl) (bodySizeSp * 1.88f) else (bodySizeSp * 1.64f)
+  val bodyFont = when (renderLanguage) {
+    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
+  }
+  val bodySizeSp = when (renderLanguage) {
+    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
+    ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
+    ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
+  }
+  val bodyLineHeightSp = when (renderLanguage) {
+    ReaderTextLanguage.URDU -> bodySizeSp * 2.25f
+    ReaderTextLanguage.ARABIC -> bodySizeSp * 1.88f
+    ReaderTextLanguage.ENGLISH -> bodySizeSp * 1.64f
+  }
 
   AnimatedVisibility(
     visible = visible,
@@ -187,21 +244,22 @@ fun TafseerSection(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Column(
+          Text(
+            text = if (bookAuthor.isNotBlank()) "$bookName — $bookAuthor" else bookName,
+            fontFamily = when (language) {
+              ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+              ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+              ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+            },
+            fontSize = if (language == ReaderTextLanguage.URDU) 12.5.sp else 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
               .weight(1f)
               .padding(end = 8.dp)
-          ) {
-            Text(
-              text = if (bookAuthor.isNotBlank()) "$bookName — $bookAuthor" else bookName,
-              fontFamily = FontFamily.SansSerif,
-              fontSize = 11.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = accentColor,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
+          )
 
           Row(
             modifier = Modifier
@@ -249,7 +307,7 @@ fun TafseerSection(
             ) {
               CircularProgressIndicator(
                 strokeWidth = 1.8.dp,
-                color = accentColor,
+                color = goldColor,
                 modifier = Modifier.size(14.dp)
               )
               Text(
@@ -271,7 +329,7 @@ fun TafseerSection(
             ) {
               Text(
                 text = bodyText,
-                fontFamily = if (renderRtl) NotoNaskhArabicFontFamily else MerriweatherFontFamily,
+                fontFamily = bodyFont,
                 fontSize = bodySizeSp.sp,
                 fontWeight = FontWeight.Normal,
                 lineHeight = bodyLineHeightSp.sp,

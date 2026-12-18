@@ -214,6 +214,28 @@ class QuranAudioPlayer(
   }
 
   /**
+   * Starts or toggles playback of a specific Ayah with the requested mode
+   * (ONCE = Play, REPEAT_ONE = Repeat, AUTO_NEXT = Play All).
+   * - If this Ayah is already active in the same mode -> stops cleanly.
+   * - If this Ayah is active in a different mode -> seamlessly switches mode without restarting audio.
+   * - Otherwise -> sets mode and starts playback from 0.00s.
+   */
+  fun togglePlayAyahWithMode(ayah: Ayah, mode: AyahPlaybackLoopMode) {
+    val current = _state.value
+    if (current.isAyahActive(ayah.verseKey)) {
+      if (current.loopMode == mode) {
+        stop()
+      } else {
+        setLoopMode(mode)
+      }
+      return
+    }
+    setLoopMode(mode)
+    val initialRepeat = if (mode == AyahPlaybackLoopMode.REPEAT_ONE) 1 else 0
+    startFullAyah(ayah, initialSeekFraction = 0f, repeatCount = initialRepeat)
+  }
+
+  /**
    * Seeks within the Ayah's audio track (0f..1f). If this Ayah isn't loaded yet,
    * starts playing this Ayah from the requested position.
    */

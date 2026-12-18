@@ -80,12 +80,19 @@ class QuranAudioTimingTest {
 
   @Test
   fun readerTextCatalog_containsExpectedTafsirAndTranslationBooks() {
-    assertEquals(2, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
-    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+    assertEquals(20, com.example.ui.reader.ReaderTextCatalog.TAFSIR_BOOKS.size)
+    assertEquals(11, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+    assertEquals(6, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
     assertEquals(3, com.example.ui.reader.ReaderTextCatalog.tafsirsForLanguage(com.example.ui.reader.ReaderTextLanguage.URDU).size)
-    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
-    assertEquals(3, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.URDU).size)
-    assertEquals(2, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+
+    assertEquals(25, com.example.ui.reader.ReaderTextCatalog.TRANSLATION_BOOKS.size)
+    assertEquals(13, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ENGLISH).size)
+    assertEquals(8, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.URDU).size)
+    assertEquals(4, com.example.ui.reader.ReaderTextCatalog.translationsForLanguage(com.example.ui.reader.ReaderTextLanguage.ARABIC).size)
+
+    assertEquals(6, com.example.ui.reader.ReaderTextCatalog.QARI_DROPDOWN_ENTRIES.size)
+    assertEquals("Ibn Kathir", com.example.ui.reader.ReaderTextCatalog.DEFAULT_TAFSIR.shortName)
+    assertEquals("Saheeh Int.", com.example.ui.reader.ReaderTextCatalog.DEFAULT_TRANSLATION.shortName)
     assertEquals(
       "In the name of Allah.",
       com.example.ui.reader.ReaderTextRepository.cleanHtmlText("<p>In the name of Allah.<sup foot_note=1>1</sup></p>")

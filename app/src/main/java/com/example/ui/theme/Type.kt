@@ -39,6 +39,12 @@ val NotoNaskhArabicFontFamily = FontFamily(
   Font(R.font.noto_naskh_arabic, FontWeight.Bold)
 )
 
+// Nastaliq font for Urdu tiles, translations, and Tafseer
+val NotoNastaliqUrduFontFamily = FontFamily(
+  Font(R.font.noto_nastaliq_urdu, FontWeight.Normal),
+  Font(R.font.noto_nastaliq_urdu, FontWeight.Bold)
+)
+
 // Serif reading font for English word meanings & full translations
 val MerriweatherFontFamily = FontFamily(
   Font(R.font.merriweather, FontWeight.Normal),

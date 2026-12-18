@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -55,20 +56,22 @@ import com.example.ui.theme.quranFontWeight
 import com.example.ui.theme.wordCardLineHeightMultiplier
 
 private val WordCardShape = RoundedCornerShape(7.dp)
+private val Style4EGold = Color(0xFFB6862C)
 
 /**
- * Wrapping RTL Word-by-Word Grid (`6.dp` gap) of clean word cards (`7.dp` radius, `1.dp` border):
- * - Arabic word (`20.sp * pageScale`) on top in the active Indo-Pak or Uthmani font
- * - Optional transliteration (hidden by default unless enabled in Settings)
- * - English word meaning (`11.sp * pageScale`) below
+ * Style 4E Word-by-Word Grid (`wbw-grid`):
+ * - Wrapping RTL grid (`6.dp` gap)
+ * - `word-cell`: radius `7.dp`, `1.dp` border, padding `6.dp * pageScale` x `8.dp * pageScale`,
+ *   min-width `66.dp * pageScale`, Arabic `19.5.sp * pageScale`, English meaning `10.5.sp * pageScale`
  * - Synced in real-time with audio playback and tappable to highlight/play
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WordByWordSection(
   words: List<WordTranslation>,
-  arabicFontSize: Float = 20f,
-  translationFontSize: Float = 11f,
+  arabicFontSize: Float = 19.5f,
+  translationFontSize: Float = 10.5f,
+  pageScale: Float = 1.0f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
   showTransliteration: Boolean = false,
   activeWordPosition: Int? = null,
@@ -92,6 +95,7 @@ fun WordByWordSection(
             word = word,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
+            pageScale = pageScale,
             mushafScript = mushafScript,
             showTransliteration = showTransliteration,
             isSelected = isHighlighted,
@@ -106,16 +110,15 @@ fun WordByWordSection(
 }
 
 /**
- * Clean Word-by-Word Card (`7.dp` corner radius, `1.dp` border):
- * - Arabic word (`20.sp * pageScale`) on top
- * - English word meaning (`11.sp * pageScale`) below
- * - Real-time theme-adaptive highlighting during playback and tactile tap response
+ * Style 4E `word-cell` (`7.dp` radius, `1.dp` border, `6.dp * pageScale` x `8.dp * pageScale` padding,
+ * `66.dp * pageScale` min-width, `19.5.sp * pageScale` Arabic, `10.5.sp * pageScale` English meaning).
  */
 @Composable
 fun WordCard(
   word: WordTranslation,
-  arabicFontSize: Float = 20f,
-  translationFontSize: Float = 11f,
+  arabicFontSize: Float = 19.5f,
+  translationFontSize: Float = 10.5f,
+  pageScale: Float = 1.0f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
   showTransliteration: Boolean = false,
   isSelected: Boolean = false,
@@ -125,10 +128,12 @@ fun WordCard(
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
+  val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val isActive = isSelected || isPlaying
 
+  val activeOutlineColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val cardBgColor by animateColorAsState(
     targetValue = when {
       isActive -> noorColors.activeWordCardBackground
@@ -139,7 +144,7 @@ fun WordCard(
     label = "word_card_bg_color"
   )
   val borderColor by animateColorAsState(
-    targetValue = if (isActive) noorColors.activeWordCardBorder else noorColors.cardBorder,
+    targetValue = if (isActive) activeOutlineColor else noorColors.cardBorder,
     animationSpec = tween(160),
     label = "word_card_border_color"
   )
@@ -152,12 +157,12 @@ fun WordCard(
     Box(
       modifier = modifier
         .width(IntrinsicSize.Max)
-        .widthIn(min = 66.dp, max = 148.dp)
+        .widthIn(min = (66f * effectiveScale).dp, max = (152f * effectiveScale).dp)
         .graphicsLayer()
         .clip(WordCardShape)
         .background(cardBgColor)
         .border(
-          width = if (isActive) 1.4.dp else 1.dp,
+          width = 1.dp,
           color = borderColor,
           shape = WordCardShape
         )
@@ -171,11 +176,14 @@ fun WordCard(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 8.dp, vertical = 7.dp),
+          .padding(
+            horizontal = (8f * effectiveScale).dp,
+            vertical = (6f * effectiveScale).dp
+          ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
       ) {
-        // Arabic Word on top (`20.sp * pageScale`)
+        // Arabic Word on top (`19.5.sp * pageScale`)
         Text(
           text = word.arabicFor(mushafScript),
           fontFamily = mushafScript.quranFontFamily(),
@@ -190,7 +198,7 @@ fun WordCard(
           lineHeight = (arabicFontSize * mushafScript.wordCardLineHeightMultiplier()).sp
         )
 
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.5.dp))
 
         // Optional Word Transliteration (strictly hidden by default unless enabled in Settings)
         AnimatedVisibility(
@@ -202,7 +210,7 @@ fun WordCard(
             Text(
               text = formattedTransliteration,
               fontFamily = FontFamily.SansSerif,
-              fontSize = (translationFontSize * 0.95f).coerceIn(9f, 15f).sp,
+              fontSize = (translationFontSize * 0.95f).coerceIn(8.5f, 15f).sp,
               fontStyle = FontStyle.Italic,
               fontWeight = FontWeight.Medium,
               color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
@@ -216,7 +224,7 @@ fun WordCard(
           }
         }
 
-        // English Word Meaning below (`11.sp * pageScale`)
+        // English Word Meaning below (`10.5.sp * pageScale`)
         Text(
           text = word.english,
           fontFamily = MerriweatherFontFamily,

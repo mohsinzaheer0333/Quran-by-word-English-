@@ -99,34 +99,66 @@ fun CrescentThemeCyclePillButton(
   appTheme: AppTheme,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  compact: Boolean = false
+  compact: Boolean = false,
+  ultraSlim: Boolean = false,
+  hideLabel: Boolean = false
 ) {
   val noorColors = LocalNoorColors.current
-  val iconTint = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
-  val shape = if (compact) RoundedCornerShape(6.dp) else ThemeCyclePillShape
+  val iconTint = when {
+    ultraSlim -> noorColors.primaryGold
+    noorColors.isDark -> noorColors.primaryGold
+    else -> noorColors.emeraldAccent
+  }
+  val shape = if (compact || ultraSlim) RoundedCornerShape(6.dp) else ThemeCyclePillShape
+  val buttonHeight = when {
+    ultraSlim -> 24.dp
+    compact -> 26.dp
+    else -> 36.dp
+  }
+  val hPad = when {
+    ultraSlim && hideLabel -> 5.5.dp
+    ultraSlim -> 6.dp
+    compact -> 7.dp
+    else -> 11.dp
+  }
+  val iconSize = when {
+    ultraSlim -> 12.5.dp
+    compact -> 14.dp
+    else -> 17.dp
+  }
 
   Row(
     modifier = modifier
-      .height(if (compact) 26.dp else 36.dp)
+      .height(buttonHeight)
       .clip(shape)
       .background(noorColors.homeSubtleSurface)
       .border(1.dp, noorColors.cardBorder, shape)
       .clickable(onClick = onClick)
-      .padding(horizontal = if (compact) 7.dp else 11.dp),
+      .padding(horizontal = hPad),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
+    horizontalArrangement = Arrangement.spacedBy(if (ultraSlim || compact) 4.dp else 5.dp)
   ) {
     CrescentMoonStarIcon(
       tint = iconTint,
-      size = if (compact) 14.dp else 17.dp
+      size = iconSize
     )
-    Text(
-      text = if (compact) "${appTheme.index}/6" else "${appTheme.index}/6 • ${appTheme.shortName}",
-      fontFamily = OutfitFontFamily,
-      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-      color = MaterialTheme.colorScheme.onSurface,
-      fontSize = if (compact) 10.5.sp else 11.5.sp,
-      maxLines = 1
-    )
+    if (!hideLabel) {
+      Text(
+        text = when {
+          ultraSlim -> appTheme.shortName
+          compact -> "${appTheme.index}/6"
+          else -> "${appTheme.index}/6 • ${appTheme.shortName}"
+        },
+        fontFamily = if (ultraSlim) androidx.compose.ui.text.font.FontFamily.SansSerif else OutfitFontFamily,
+        fontWeight = if (ultraSlim) FontWeight.Medium else FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = when {
+          ultraSlim -> 11.sp
+          compact -> 10.5.sp
+          else -> 11.5.sp
+        },
+        maxLines = 1
+      )
+    }
   }
 }
