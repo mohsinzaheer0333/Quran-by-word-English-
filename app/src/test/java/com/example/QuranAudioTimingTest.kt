@@ -156,4 +156,28 @@ class QuranAudioTimingTest {
     assertEquals(1, WordTimingCalculator.findActiveWordPosition(segments, 0.0f))
     assertEquals(4, WordTimingCalculator.findActiveWordPosition(segments, 0.99f))
   }
+
+  @Test
+  fun audioPlaybackState_pausedPreservesTimestampWordAndLoopMode() {
+    for (mode in AyahPlaybackLoopMode.values()) {
+      val pausedState = com.example.audio.AudioPlaybackState(
+        mode = com.example.audio.AudioPlaybackMode.FULL_AYAH,
+        activeVerseKey = "2:255",
+        activeWordPosition = 7,
+        isPlaying = false,
+        isBuffering = false,
+        isPaused = true,
+        progress = 0.42f,
+        currentPositionMs = 5240L,
+        durationMs = 12480L,
+        loopMode = mode
+      )
+      assertTrue(pausedState.isAyahActive("2:255"))
+      assertFalse(pausedState.isAyahPlaying("2:255"))
+      assertTrue(pausedState.isAyahPaused("2:255"))
+      assertEquals(7, pausedState.activeWordForVerse("2:255"))
+      assertEquals(5240L, pausedState.currentPositionMs)
+      assertEquals(mode, pausedState.loopMode)
+    }
+  }
 }

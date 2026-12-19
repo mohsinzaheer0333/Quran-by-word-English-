@@ -205,6 +205,29 @@ class ReaderViewModel(
     audioPlayer?.togglePlayAyah(ayah)
   }
 
+  fun togglePlayPauseResumeAyah(ayah: Ayah) {
+    audioPlayer?.togglePlayPauseResumeAyah(ayah)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { current ->
+        if (current.isAyahActive(ayah.verseKey)) {
+          if (current.isPaused) {
+            current.copy(isPlaying = true, isPaused = false)
+          } else {
+            current.copy(isPlaying = false, isPaused = true)
+          }
+        } else {
+          current.copy(
+            mode = com.example.audio.AudioPlaybackMode.FULL_AYAH,
+            activeVerseKey = ayah.verseKey,
+            isPlaying = true,
+            isPaused = false,
+            loopMode = AyahPlaybackLoopMode.ONCE
+          )
+        }
+      }
+    }
+  }
+
   fun togglePlayAyahWithMode(ayah: Ayah, mode: AyahPlaybackLoopMode) {
     audioPlayer?.togglePlayAyahWithMode(ayah, mode)
     if (audioPlayer == null) {

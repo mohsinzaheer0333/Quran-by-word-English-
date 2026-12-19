@@ -56,6 +56,7 @@ class QuranAudioPlayer(
 
   private var mediaPlayer: MediaPlayer? = null
   private var isPrepared: Boolean = false
+  private var pausedPositionMs: Long = 0L
   private var activeAyah: Ayah? = null
   @Volatile
   private var activeTimingSegments: List<WordTimingSegment> = emptyList()
@@ -96,16 +97,21 @@ class QuranAudioPlayer(
     val previous = _state.value.activeQari
     if (previous.id == qari.id) return
 
-    val wasFullAyahActive = _state.value.mode == AudioPlaybackMode.FULL_AYAH &&
+    val wasFullAyahPlaying = _state.value.mode == AudioPlaybackMode.FULL_AYAH &&
       (_state.value.isPlaying || _state.value.isBuffering)
+    val wasFullAyahPaused = _state.value.mode == AudioPlaybackMode.FULL_AYAH &&
+      _state.value.isPaused
     val currentAyah = activeAyah
     val currentRepeat = _state.value.repeatCount
 
     releasePreloadedPlayer()
     _state.update { it.copy(activeQari = qari) }
 
-    if (wasFullAyahActive && currentAyah != null) {
+    if (wasFullAyahPlaying && currentAyah != null) {
       startFullAyah(currentAyah, initialSeekFraction = 0f, repeatCount = currentRepeat)
+    } else if (wasFullAyahPaused) {
+      // Release old Qari's paused MediaPlayer so tapping Resume reloads the newly selected Qari cleanly
+      releaseMediaPlayerOnly()
     }
   }
 
@@ -214,10 +220,144 @@ class QuranAudioPlayer(
   }
 
   /**
+   * Handles tapping the primary `Play` / `⏸ Pause` / `▶ Resume` button on an Ayah card:
+   * - If this Ayah is currently active and playing/buffering in ANY mode (ONCE, REPEAT_ONE, AUTO_NEXT)
+   *   -> pauses playback at the exact current timestamp and highlighted word.
+   * - If this Ayah is currently active and paused in ANY mode
+   *   -> resumes playback seamlessly from that exact paused timestamp without restarting.
+   * - Otherwise -> sets ONCE mode and starts playing this Ayah from 0.00s.
+   */
+  fun togglePlayPauseResumeAyah(ayah: Ayah) {
+    val current = _state.value
+    if (current.isAyahActive(ayah.verseKey)) {
+      if (current.isPaused) {
+        resume()
+      } else {
+        pause()
+      }
+      return
+    }
+    setLoopMode(AyahPlaybackLoopMode.ONCE)
+    startFullAyah(ayah, initialSeekFraction = 0f, repeatCount = 0)
+  }
+
+  /**
+   * Pauses active Full Ayah playback at the exact current timestamp and highlighted word
+   * without resetting progress, loop mode, or word highlights.
+   */
+  fun pause() {
+    val current = _state.value
+    if (current.mode != AudioPlaybackMode.FULL_AYAH || current.isPaused) return
+
+    pollingJob?.cancel()
+    val player = mediaPlayer
+
+    if (player != null && isPrepared) {
+      // Cancel any pending inter-repeat delay so a paused repeat loop never auto-restarts
+      playbackJob?.cancel()
+      val duration = try {
+        player.duration.toLong().coerceAtLeast(current.durationMs).coerceAtLeast(1L)
+      } catch (_: Exception) {
+        current.durationMs.coerceAtLeast(1L)
+      }
+      val exactPos = try {
+        player.currentPosition.toLong().coerceIn(0L, duration)
+      } catch (_: Exception) {
+        current.currentPositionMs.coerceIn(0L, duration)
+      }
+      try {
+        if (player.isPlaying) {
+          player.pause()
+        }
+      } catch (_: Exception) {
+      }
+      pausedPositionMs = exactPos
+      val exactProgress = (exactPos.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+      val exactWord = WordTimingCalculator.findActiveWordPositionByMs(
+        segments = activeTimingSegments,
+        currentPositionMs = exactPos,
+        actualAudioDurationMs = duration
+      ) ?: current.activeWordPosition
+
+      _state.update {
+        it.copy(
+          isPlaying = false,
+          isBuffering = false,
+          isPaused = true,
+          currentPositionMs = exactPos,
+          durationMs = duration,
+          progress = exactProgress,
+          activeWordPosition = exactWord
+        )
+      }
+    } else {
+      // Paused while still buffering: keep session alive and hold playback when onPrepared fires
+      pausedPositionMs = current.currentPositionMs
+      _state.update {
+        it.copy(
+          isPlaying = false,
+          isBuffering = false,
+          isPaused = true
+        )
+      }
+    }
+  }
+
+  /**
+   * Resumes a paused Full Ayah seamlessly from the exact paused timestamp without restarting.
+   */
+  fun resume() {
+    val current = _state.value
+    if (current.mode != AudioPlaybackMode.FULL_AYAH || !current.isPaused) return
+
+    val player = mediaPlayer
+    val gen = playbackGeneration.get()
+
+    if (player != null && isPrepared) {
+      try {
+        player.start()
+        applyPlaybackSpeed(player, current.playbackSpeed)
+      } catch (_: Exception) {
+        val ayah = activeAyah
+        if (ayah != null) {
+          startFullAyah(ayah, initialSeekFraction = current.progress, repeatCount = current.repeatCount)
+        }
+        return
+      }
+      _state.update {
+        it.copy(
+          isPlaying = true,
+          isBuffering = false,
+          isPaused = false
+        )
+      }
+      startProgressPolling(gen)
+      if (current.loopMode == AyahPlaybackLoopMode.AUTO_NEXT) {
+        activeAyah?.let { preloadNextAyahIfNeeded(gen, it) }
+      }
+    } else if (player != null) {
+      // Still preparing in background; clear paused flag so onPrepared starts immediately
+      _state.update {
+        it.copy(
+          isPlaying = false,
+          isBuffering = true,
+          isPaused = false
+        )
+      }
+    } else {
+      val ayah = activeAyah
+      if (ayah != null) {
+        startFullAyah(ayah, initialSeekFraction = current.progress, repeatCount = current.repeatCount)
+      }
+    }
+  }
+
+  /**
    * Starts or toggles playback of a specific Ayah with the requested mode
    * (ONCE = Play, REPEAT_ONE = Repeat, AUTO_NEXT = Play All).
    * - If this Ayah is already active in the same mode -> stops cleanly.
-   * - If this Ayah is active in a different mode -> seamlessly switches mode without restarting audio.
+   * - If this Ayah is active in a different mode -> seamlessly switches mode without restarting audio
+   *   (and resumes if paused).
    * - Otherwise -> sets mode and starts playback from 0.00s.
    */
   fun togglePlayAyahWithMode(ayah: Ayah, mode: AyahPlaybackLoopMode) {
@@ -227,6 +367,9 @@ class QuranAudioPlayer(
         stop()
       } else {
         setLoopMode(mode)
+        if (current.isPaused) {
+          resume()
+        }
       }
       return
     }
@@ -253,6 +396,7 @@ class QuranAudioPlayer(
         } catch (_: Exception) {
           return
         }
+        pausedPositionMs = targetMs
         val activeWord = WordTimingCalculator.findActiveWordPositionByMs(
           segments = activeTimingSegments,
           currentPositionMs = targetMs,
@@ -292,7 +436,7 @@ class QuranAudioPlayer(
     _state.update { current ->
       val nextRepeat = when {
         mode != AyahPlaybackLoopMode.REPEAT_ONE -> 0
-        current.mode == AudioPlaybackMode.FULL_AYAH && (current.isPlaying || current.isBuffering) ->
+        current.mode == AudioPlaybackMode.FULL_AYAH && (current.isPlaying || current.isBuffering || current.isPaused) ->
           current.repeatCount.coerceAtLeast(1)
         else -> 0
       }
@@ -392,6 +536,28 @@ class QuranAudioPlayer(
             } catch (_: Exception) {
             }
           }
+          if (_state.value.isPaused) {
+            val currentPos = player.currentPosition.toLong().coerceIn(0L, duration)
+            pausedPositionMs = currentPos
+            val progress = (currentPos.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            val wordPos = WordTimingCalculator.findActiveWordPositionByMs(
+              segments = activeTimingSegments,
+              currentPositionMs = currentPos,
+              actualAudioDurationMs = duration
+            )
+            _state.update {
+              it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isPaused = true,
+                currentPositionMs = currentPos,
+                durationMs = duration,
+                progress = progress,
+                activeWordPosition = wordPos
+              )
+            }
+            return@startStreamingUrl
+          }
           applyPlaybackSpeed(player, _state.value.playbackSpeed)
           player.start()
           val currentPos = player.currentPosition.toLong().coerceIn(0L, duration)
@@ -405,6 +571,7 @@ class QuranAudioPlayer(
             it.copy(
               isPlaying = true,
               isBuffering = false,
+              isPaused = false,
               currentPositionMs = currentPos,
               durationMs = duration,
               progress = progress,
@@ -918,6 +1085,7 @@ class QuranAudioPlayer(
 
   private fun startNewSession(): Long {
     val nextGen = playbackGeneration.incrementAndGet()
+    pausedPositionMs = 0L
     playbackJob?.cancel()
     pollingJob?.cancel()
     timingFetchJob?.cancel()
@@ -978,6 +1146,7 @@ class QuranAudioPlayer(
     val speed = _state.value.playbackSpeed
     val loopMode = _state.value.loopMode
     val qari = _state.value.activeQari
+    pausedPositionMs = 0L
     activeAyah = null
     activeTimingSegments = emptyList()
     _state.value = AudioPlaybackState(

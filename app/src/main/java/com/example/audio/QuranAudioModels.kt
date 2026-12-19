@@ -57,6 +57,7 @@ data class AudioPlaybackState(
   val activeWordPosition: Int? = null,
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
+  val isPaused: Boolean = false,
   val isSpeakingMeaning: Boolean = false,
   val progress: Float = 0f,
   val currentPositionMs: Long = 0L,
@@ -76,8 +77,11 @@ data class AudioPlaybackState(
   fun isAyahBuffering(verseKey: String): Boolean =
     isAyahActive(verseKey) && isBuffering
 
+  fun isAyahPaused(verseKey: String): Boolean =
+    isAyahActive(verseKey) && isPaused
+
   fun activeWordForVerse(verseKey: String): Int? =
-    if (activeVerseKey == verseKey && (isPlaying || isBuffering || isSpeakingMeaning || mode == AudioPlaybackMode.FULL_AYAH)) {
+    if (activeVerseKey == verseKey && (isPlaying || isBuffering || isPaused || isSpeakingMeaning || mode == AudioPlaybackMode.FULL_AYAH)) {
       activeWordPosition
     } else {
       null

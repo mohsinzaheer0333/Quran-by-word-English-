@@ -113,10 +113,12 @@ fun QuranReaderScreen(
 
   // Floating bottom pill toast (`mini-toast`) visible for ~1.4s on selection/speed/play mode change
   var toastMessage by remember { mutableStateOf<String?>(null) }
+  var toastLanguage by remember { mutableStateOf(ReaderTextLanguage.ENGLISH) }
   var toastTriggerKey by remember { mutableIntStateOf(0) }
 
-  fun showMiniToast(text: String) {
+  fun showMiniToast(text: String, language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH) {
     toastMessage = text
+    toastLanguage = language
     toastTriggerKey += 1
   }
 
@@ -292,6 +294,17 @@ fun QuranReaderScreen(
             )
           }
         } else {
+          val handleTogglePlayPauseResume: (com.example.model.Ayah) -> Unit = { ayah ->
+            val wasActive = audioState.isAyahActive(ayah.verseKey)
+            val wasPaused = audioState.isAyahPaused(ayah.verseKey)
+            viewModel.togglePlayPauseResumeAyah(ayah)
+            when {
+              wasActive && wasPaused -> showMiniToast("Resumed Ayah ${ayah.verseKey}")
+              wasActive -> showMiniToast("Paused Ayah ${ayah.verseKey}")
+              else -> showMiniToast("Playing Ayah ${ayah.verseKey}")
+            }
+          }
+
           val handlePlayAyahWithMode: (com.example.model.Ayah, AyahPlaybackLoopMode) -> Unit = { ayah, mode ->
             val wasSameModeActive = audioState.isAyahActive(ayah.verseKey) && audioState.loopMode == mode
             viewModel.togglePlayAyahWithMode(ayah, mode)
@@ -344,6 +357,7 @@ fun QuranReaderScreen(
                   autoScrollSpeed = autoScrollSpeed.coerceIn(1f, 5f),
                   onToggleBookmark = { ayah -> viewModel.toggleBookmark(ayah) },
                   onPlayAyahWithMode = handlePlayAyahWithMode,
+                  onTogglePlayPauseResume = handleTogglePlayPauseResume,
                   onTogglePlayAyah = { ayah -> viewModel.togglePlayAyah(ayah) },
                   onSeekAyah = { ayah, fraction -> viewModel.seekAyah(ayah, fraction) },
                   onWordClick = { ayah, word -> viewModel.playWord(ayah, word) },
@@ -376,6 +390,7 @@ fun QuranReaderScreen(
                   audioState = audioState,
                   onToggleBookmark = { ayah -> viewModel.toggleBookmark(ayah) },
                   onPlayAyahWithMode = handlePlayAyahWithMode,
+                  onTogglePlayPauseResume = handleTogglePlayPauseResume,
                   onTogglePlayAyah = { ayah -> viewModel.togglePlayAyah(ayah) },
                   onSeekAyah = { ayah, fraction -> viewModel.seekAyah(ayah, fraction) },
                   onWordClick = { ayah, word -> viewModel.playWord(ayah, word) },
@@ -419,7 +434,12 @@ fun QuranReaderScreen(
       selectedBook = uiState.selectedTafsirBook,
       onSelectBook = { book ->
         viewModel.selectTafsirBook(book)
-        showMiniToast("Tafseer: ${book.shortName}")
+        val toastText = if (book.language == ReaderTextLanguage.URDU) {
+          "تفسیر: ${book.shortName}"
+        } else {
+          "Tafseer: ${book.shortName}"
+        }
+        showMiniToast(toastText, book.language)
       },
       onDismiss = { showTafseerMenu = false }
     )
@@ -430,7 +450,12 @@ fun QuranReaderScreen(
       selectedBook = uiState.selectedTranslationBook,
       onSelectBook = { book ->
         viewModel.selectTranslationBook(book)
-        showMiniToast("Translation: ${book.shortName}")
+        val toastText = if (book.language == ReaderTextLanguage.URDU) {
+          "ترجمہ: ${book.shortName}"
+        } else {
+          "Translation: ${book.shortName}"
+        }
+        showMiniToast(toastText, book.language)
       },
       onDismiss = { showTranslationMenu = false }
     )
@@ -450,6 +475,7 @@ fun QuranReaderScreen(
     // Floating Bottom Pill Toast (`mini-toast`)
     Style4EMiniToast(
       message = toastMessage,
+      language = toastLanguage,
       modifier = Modifier.align(Alignment.BottomCenter)
     )
 
@@ -496,6 +522,7 @@ private fun ContinuousReaderView(
   autoScrollSpeed: Float,
   onToggleBookmark: (com.example.model.Ayah) -> Unit,
   onPlayAyahWithMode: (com.example.model.Ayah, AyahPlaybackLoopMode) -> Unit,
+  onTogglePlayPauseResume: (com.example.model.Ayah) -> Unit,
   onTogglePlayAyah: (com.example.model.Ayah) -> Unit,
   onSeekAyah: (com.example.model.Ayah, Float) -> Unit,
   onWordClick: (com.example.model.Ayah, WordTranslation) -> Unit,
@@ -607,6 +634,7 @@ private fun ContinuousReaderView(
         isAyahActive = isThisAyahActive,
         isAyahPlaying = audioState.isAyahPlaying(verseKey),
         isAyahBuffering = audioState.isAyahBuffering(verseKey),
+        isAyahPaused = audioState.isAyahPaused(verseKey),
         audioProgress = if (isThisAyahActive) audioState.progress else 0f,
         audioPositionMs = if (isThisAyahActive) audioState.currentPositionMs else 0L,
         audioDurationMs = if (isThisAyahActive) audioState.durationMs else 0L,
@@ -614,6 +642,7 @@ private fun ContinuousReaderView(
         isWordAudioActive = isWordAudioActive,
         isSpeakingMeaning = audioState.activeVerseKey == verseKey && audioState.isSpeakingMeaning,
         onPlayAyahWithMode = { mode -> onPlayAyahWithMode(ayah, mode) },
+        onTogglePlayPauseResume = { onTogglePlayPauseResume(ayah) },
         onTogglePlayAyah = { onTogglePlayAyah(ayah) },
         onSeekAyah = { fraction -> onSeekAyah(ayah, fraction) },
         onWordClick = { word -> onWordClick(ayah, word) }
@@ -647,6 +676,7 @@ private fun SwipeReaderView(
   audioState: AudioPlaybackState,
   onToggleBookmark: (com.example.model.Ayah) -> Unit,
   onPlayAyahWithMode: (com.example.model.Ayah, AyahPlaybackLoopMode) -> Unit,
+  onTogglePlayPauseResume: (com.example.model.Ayah) -> Unit,
   onTogglePlayAyah: (com.example.model.Ayah) -> Unit,
   onSeekAyah: (com.example.model.Ayah, Float) -> Unit,
   onWordClick: (com.example.model.Ayah, WordTranslation) -> Unit,
@@ -715,6 +745,7 @@ private fun SwipeReaderView(
               isAyahActive = isThisAyahActive,
               isAyahPlaying = audioState.isAyahPlaying(verseKey),
               isAyahBuffering = audioState.isAyahBuffering(verseKey),
+              isAyahPaused = audioState.isAyahPaused(verseKey),
               audioProgress = if (isThisAyahActive) audioState.progress else 0f,
               audioPositionMs = if (isThisAyahActive) audioState.currentPositionMs else 0L,
               audioDurationMs = if (isThisAyahActive) audioState.durationMs else 0L,
@@ -722,6 +753,7 @@ private fun SwipeReaderView(
               isWordAudioActive = isWordAudioActive,
               isSpeakingMeaning = audioState.activeVerseKey == verseKey && audioState.isSpeakingMeaning,
               onPlayAyahWithMode = { mode -> onPlayAyahWithMode(ayah, mode) },
+              onTogglePlayPauseResume = { onTogglePlayPauseResume(ayah) },
               onTogglePlayAyah = { onTogglePlayAyah(ayah) },
               onSeekAyah = { fraction -> onSeekAyah(ayah, fraction) },
               onWordClick = { word -> onWordClick(ayah, word) }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Card
@@ -123,6 +124,7 @@ fun AyahCard(
   isAyahActive: Boolean = false,
   isAyahPlaying: Boolean = false,
   isAyahBuffering: Boolean = false,
+  isAyahPaused: Boolean = false,
   audioProgress: Float = 0f,
   audioPositionMs: Long = 0L,
   audioDurationMs: Long = 0L,
@@ -130,6 +132,7 @@ fun AyahCard(
   isWordAudioActive: Boolean = false,
   isSpeakingMeaning: Boolean = false,
   onPlayAyahWithMode: (AyahPlaybackLoopMode) -> Unit = {},
+  onTogglePlayPauseResume: () -> Unit = { onPlayAyahWithMode(AyahPlaybackLoopMode.ONCE) },
   onTogglePlayAyah: () -> Unit = {},
   onSeekAyah: (Float) -> Unit = {},
   onWordClick: (WordTranslation) -> Unit = {},
@@ -275,6 +278,16 @@ fun AyahCard(
           val isPlayOnceActive = isAyahActive && audioLoopMode == AyahPlaybackLoopMode.ONCE
           val isRepeatActive = isAyahActive && audioLoopMode == AyahPlaybackLoopMode.REPEAT_ONE
           val isPlayAllActive = isAyahActive && audioLoopMode == AyahPlaybackLoopMode.AUTO_NEXT
+          val primaryLabel = when {
+            isAyahActive && isAyahPaused -> "Resume"
+            isAyahActive -> "Pause"
+            else -> "Play"
+          }
+          val primaryIcon = if (isAyahActive && !isAyahPaused) {
+            Icons.Default.Pause
+          } else {
+            Icons.Default.PlayArrow
+          }
 
           Row(
             modifier = Modifier
@@ -288,11 +301,13 @@ fun AyahCard(
             horizontalArrangement = Arrangement.spacedBy(1.5.dp)
           ) {
             CapsuleActionButton(
-              label = "Play",
-              icon = Icons.Default.PlayArrow,
+              label = primaryLabel,
+              icon = primaryIcon,
               isActive = isPlayOnceActive,
+              showIconWhenActive = isAyahActive,
+              accentIconWhenInactive = isAyahActive && !isPlayOnceActive,
               isNarrow = isNarrow,
-              onClick = { onPlayAyahWithMode(AyahPlaybackLoopMode.ONCE) },
+              onClick = onTogglePlayPauseResume,
               testTag = "play_ayah_button_${ayah.surahNumber}_${ayah.ayahNumber}"
             )
 
@@ -490,7 +505,9 @@ private fun CapsuleActionButton(
   isActive: Boolean,
   isNarrow: Boolean,
   onClick: () -> Unit,
-  testTag: String
+  testTag: String,
+  showIconWhenActive: Boolean = false,
+  accentIconWhenInactive: Boolean = false
 ) {
   val noorColors = LocalNoorColors.current
   val goldAccent = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
@@ -530,7 +547,7 @@ private fun CapsuleActionButton(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.5.dp)
   ) {
-    if (isActive) {
+    if (isActive && !showIconWhenActive) {
       Box(
         modifier = Modifier
           .size(4.dp)
@@ -538,10 +555,15 @@ private fun CapsuleActionButton(
           .background(goldAccent)
       )
     } else if (icon != null) {
+      val iconTint = when {
+        isActive -> contentColor
+        accentIconWhenInactive -> goldAccent
+        else -> contentColor.copy(alpha = 0.85f)
+      }
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = contentColor.copy(alpha = 0.85f),
+        tint = iconTint,
         modifier = Modifier.size(10.dp)
       )
     }

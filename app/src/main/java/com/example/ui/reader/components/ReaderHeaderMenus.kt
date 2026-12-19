@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -68,8 +71,10 @@ import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.reader.TafsirBook
 import com.example.ui.reader.TranslationBook
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.LocalUrduFontFamily
 import com.example.ui.theme.NotoNaskhArabicFontFamily
-import com.example.ui.theme.NotoNastaliqUrduFontFamily
+import com.example.ui.theme.UrduFontManager
+import com.example.ui.theme.UrduPlatformTextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -580,6 +585,7 @@ private fun Fly1LanguagePanel(
   testTagPrefix: String
 ) {
   val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
 
   FlyoutPopupContainer(
@@ -592,6 +598,7 @@ private fun Fly1LanguagePanel(
   ) {
     ReaderTextCatalog.FLY1_LANGUAGE_ORDER.forEachIndexed { idx, lang ->
       val isActive = lang == activeLanguage
+      val isUrdu = lang == ReaderTextLanguage.URDU
       val count = countForLanguage(lang)
       val rowBg = if (isActive) {
         if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.15f) else FlyoutActiveRowBgLight
@@ -603,7 +610,8 @@ private fun Fly1LanguagePanel(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(IntrinsicSize.Min)
+            .heightIn(min = if (isUrdu) 34.dp else 32.dp)
             .background(rowBg)
             .clickable { onSelectLanguage(lang) }
             .testTag("${testTagPrefix}_lang_${lang.badge.lowercase()}"),
@@ -613,14 +621,19 @@ private fun Fly1LanguagePanel(
           Box(
             modifier = Modifier
               .width(2.5.dp)
-              .height(32.dp)
+              .fillMaxHeight()
               .background(if (isActive) goldColor else Color.Transparent)
           )
 
           Row(
             modifier = Modifier
               .weight(1f)
-              .padding(start = 7.dp, end = 6.dp),
+              .padding(
+                start = 7.dp,
+                end = 6.dp,
+                top = if (isUrdu) 2.dp else 0.dp,
+                bottom = if (isUrdu) 2.dp else 0.dp
+              ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
@@ -629,19 +642,24 @@ private fun Fly1LanguagePanel(
               horizontalArrangement = Arrangement.spacedBy(3.dp),
               modifier = Modifier.weight(1f)
             ) {
-              val isUrdu = lang == ReaderTextLanguage.URDU
-              Text(
-                text = lang.fly1Label,
-                fontFamily = if (isUrdu) NotoNastaliqUrduFontFamily else FontFamily.SansSerif,
-                fontSize = if (isUrdu) 14.5.sp else 12.sp,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (isActive) {
-                  if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight
-                } else {
-                  MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1
-              )
+              CompositionLocalProvider(
+                LocalLayoutDirection provides if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
+              ) {
+                Text(
+                  text = lang.fly1Label,
+                  fontFamily = if (isUrdu) urduFontFamily else FontFamily.SansSerif,
+                  fontSize = if (isUrdu) 14.5.sp else 12.sp,
+                  lineHeight = if (isUrdu) UrduFontManager.urduLineHeightSp(14.5f).sp else 16.sp,
+                  fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                  color = if (isActive) {
+                    if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight
+                  } else {
+                    MaterialTheme.colorScheme.onSurface
+                  },
+                  style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+                  maxLines = 1
+                )
+              }
               Text(
                 text = String.format(Locale.US, "(%d)", count),
                 fontFamily = FontFamily.SansSerif,
@@ -716,18 +734,28 @@ private fun FlyoutPopupContainer(
         CompositionLocalProvider(
           LocalLayoutDirection provides if (headerIsRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
+          val urduFontFamily = LocalUrduFontFamily.current
+          val isUrduHeader = headerLanguage == ReaderTextLanguage.URDU
+          val headerSizeSp = if (isUrduHeader) 13f else 10f
+          val headerLineHeightSp = when (headerLanguage) {
+            ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(headerSizeSp)
+            ReaderTextLanguage.ARABIC -> headerSizeSp * 1.55f
+            ReaderTextLanguage.ENGLISH -> 14f
+          }
           Text(
             text = headerText,
             fontFamily = when (headerLanguage) {
-              ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+              ReaderTextLanguage.URDU -> urduFontFamily
               ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
               ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
             },
-            fontSize = if (headerLanguage == ReaderTextLanguage.URDU) 12.sp else 10.sp,
+            fontSize = headerSizeSp.sp,
+            lineHeight = headerLineHeightSp.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = if (headerIsRtl) 0.sp else 0.25.sp,
             color = goldColor,
             textAlign = if (headerIsRtl) TextAlign.Right else TextAlign.Left,
+            style = if (isUrduHeader) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
@@ -755,7 +783,7 @@ private fun FlyoutPopupContainer(
 
 /**
  * Step 2 Book List row (`7.dp x 10.dp` padding, `1.dp` divider):
- * - Urdu: RTL, `Noto Nastaliq Urdu` (`16.sp` title, `12.5.sp` author, `line-height 1.95`)
+ * - Urdu: RTL, `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, `16.sp` title, `12.5.sp` author, `1.9x` line-height)
  * - Arabic: RTL, `Noto Naskh Arabic` (`13.5.sp` title, `11.sp` author)
  * - English: LTR, Roboto (`12.sp` title, `10.5.sp` author)
  * - Gold API source pill badge (`fb-src`, `9.sp`, `3.dp` radius) + gold checkmark `✓` on selected book
@@ -772,8 +800,10 @@ private fun Fly2BookRow(
   testTag: String
 ) {
   val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val isRtl = language.isRtl
+  val isUrdu = language == ReaderTextLanguage.URDU
 
   val rowBg = if (isSelected) {
     if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
@@ -782,7 +812,7 @@ private fun Fly2BookRow(
   }
 
   val titleFont = when (language) {
-    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.URDU -> urduFontFamily
     ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
     ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
   }
@@ -792,7 +822,7 @@ private fun Fly2BookRow(
     ReaderTextLanguage.ENGLISH -> 12.sp
   }
   val titleLineHeight = when (language) {
-    ReaderTextLanguage.URDU -> (16f * 1.95f).sp
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(16f).sp
     ReaderTextLanguage.ARABIC -> (13.5f * 1.55f).sp
     ReaderTextLanguage.ENGLISH -> 15.5.sp
   }
@@ -802,9 +832,14 @@ private fun Fly2BookRow(
     ReaderTextLanguage.ENGLISH -> 10.5.sp
   }
   val authorLineHeight = when (language) {
-    ReaderTextLanguage.URDU -> (12.5f * 1.95f).sp
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(12.5f).sp
     ReaderTextLanguage.ARABIC -> (11f * 1.55f).sp
     ReaderTextLanguage.ENGLISH -> 13.5.sp
+  }
+  val textStyle = if (isUrdu) {
+    LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle)
+  } else {
+    LocalTextStyle.current
   }
 
   Column(modifier = Modifier.fillMaxWidth()) {
@@ -835,6 +870,7 @@ private fun Fly2BookRow(
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isSelected && !noorColors.isDark) Style4EGoldInkLight else MaterialTheme.colorScheme.onSurface,
             textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+            style = textStyle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
@@ -848,6 +884,7 @@ private fun Fly2BookRow(
             fontWeight = FontWeight.Normal,
             color = noorColors.mutedText,
             textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+            style = textStyle,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()

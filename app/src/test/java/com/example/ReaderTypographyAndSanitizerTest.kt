@@ -62,4 +62,35 @@ class ReaderTypographyAndSanitizerTest {
     assertEquals(Color(0xFFF4EFE6), DarkArabicWordText)
     assertEquals(Color(0xFF070C12), DarkWordCardKeyEdge)
   }
+
+  @Test
+  fun urduFontManager_defaultsToNotoFallback_validatesTtfAndComputes19xLineHeight() {
+    assertEquals(
+      com.example.ui.theme.NotoNastaliqUrduFontFamily,
+      com.example.ui.theme.UrduFontManager.urduFontFamily.value
+    )
+    assertEquals(1.9f, com.example.ui.theme.URDU_LINE_HEIGHT_MULTIPLIER, 0.001f)
+    assertEquals(30.4f, com.example.ui.theme.UrduFontManager.urduLineHeightSp(16f), 0.01f)
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.isValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00))
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.isValidFontHeader("OTTO".toByteArray())
+    )
+    org.junit.Assert.assertFalse(
+      com.example.ui.theme.UrduFontManager.isValidFontHeader("<htm".toByteArray())
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("کنز الایمان")
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو تفاسیر (3)")
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو")
+    )
+    org.junit.Assert.assertFalse(
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("Saheeh International")
+    )
+  }
 }

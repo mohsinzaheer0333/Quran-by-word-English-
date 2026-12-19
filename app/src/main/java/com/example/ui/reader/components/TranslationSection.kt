@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,9 +49,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.QuranRepositoryImpl
 import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.LocalUrduFontFamily
 import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.NotoNaskhArabicFontFamily
-import com.example.ui.theme.NotoNastaliqUrduFontFamily
+import com.example.ui.theme.UrduFontManager
+import com.example.ui.theme.UrduPlatformTextStyle
 
 private val TafseerInnerBoxShape = RoundedCornerShape(7.dp)
 private val ClosePillShape = RoundedCornerShape(4.dp)
@@ -63,7 +66,7 @@ private val Style4EGold = Color(0xFFB6862C)
  * - Selected translator's name (`10.5.sp` gold)
  * - Language-authentic typography scaled by `pageScale`:
  *   * English (LTR): `Merriweather` (`13.5.sp * pageScale`)
- *   * Urdu (RTL): `Noto Nastaliq Urdu` (`15.5.sp * pageScale`, generous line-height `2.2`)
+ *   * Urdu (RTL): `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, `16.5.sp * pageScale`, `1.9x` line-height)
  *   * Arabic (RTL): `Noto Naskh Arabic` (`16.5.sp * pageScale`, line-height `1.85`)
  */
 @Composable
@@ -77,27 +80,32 @@ fun TranslationSection(
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
   val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
   val cleanTranslation = QuranRepositoryImpl.stripTranslationFootnotes(translation)
 
   val effectiveLanguage = if (isUsingFallbackEnglish) ReaderTextLanguage.ENGLISH else language
   val isRtl = effectiveLanguage.isRtl
+  val isUrdu = effectiveLanguage == ReaderTextLanguage.URDU
   val fontFamily = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.URDU -> urduFontFamily
     ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val textSizeSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 16.5f * effectiveScale
     ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
     ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
   }
   val lineHeightSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> textSizeSp * 2.25f
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(textSizeSp)
     ReaderTextLanguage.ARABIC -> textSizeSp * 1.85f
     ReaderTextLanguage.ENGLISH -> textSizeSp * 1.62f
   }
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val isUrduLabel = !isUsingFallbackEnglish && language == ReaderTextLanguage.URDU
+  val labelSizeSp = if (isUrduLabel) 13f else 10.5f
+  val labelLineHeightSp = if (isUrduLabel) UrduFontManager.urduLineHeightSp(labelSizeSp) else 15f
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -111,29 +119,35 @@ fun TranslationSection(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      // Selected translator's name (`10.5.sp` gold) + smooth loading indicator while fetching
+      // Selected translator's name (`10.5.sp` / Urdu `13.sp` gold) + smooth loading indicator while fetching
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = label,
-          fontFamily = when {
-            isUsingFallbackEnglish -> FontFamily.SansSerif
-            language == ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
-            language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
-            else -> FontFamily.SansSerif
-          },
-          fontSize = if (!isUsingFallbackEnglish && language == ReaderTextLanguage.URDU) 12.sp else 10.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          letterSpacing = if (isRtl) 0.sp else 0.2.sp,
-          color = goldColor,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-          textAlign = if (isRtl) TextAlign.Right else TextAlign.Left
-        )
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+          Text(
+            text = label,
+            fontFamily = when {
+              isUsingFallbackEnglish -> FontFamily.SansSerif
+              language == ReaderTextLanguage.URDU -> urduFontFamily
+              language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+              else -> FontFamily.SansSerif
+            },
+            fontSize = labelSizeSp.sp,
+            lineHeight = labelLineHeightSp.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (isRtl) 0.sp else 0.2.sp,
+            color = goldColor,
+            style = if (isUrduLabel) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+            textAlign = if (isRtl) TextAlign.Right else TextAlign.Left
+          )
+        }
 
         if (isLoading) {
           CircularProgressIndicator(
@@ -159,6 +173,7 @@ fun TranslationSection(
           lineHeight = lineHeightSp.sp,
           color = MaterialTheme.colorScheme.onSurface,
           textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
           modifier = Modifier.fillMaxWidth()
         )
       }
@@ -170,7 +185,8 @@ fun TranslationSection(
  * Expandable Per-Ayah Tafseer Drawer at the bottom of the Ayah card:
  * - Smoothly expands a dashed-border section showing Tafsir title & author (`11.5.sp`) + `Close ✕`
  * - Renders Tafsir text inside a subtle rounded box in `Merriweather` (English LTR),
- *   `Noto Nastaliq Urdu` (Urdu RTL), or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
+ *   `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, Urdu RTL, `1.9x` line-height),
+ *   or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
  */
 @Composable
 fun TafseerSection(
@@ -186,6 +202,7 @@ fun TafseerSection(
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val accentColor = if (noorColors.isDark) noorColors.primaryGold else Color(0xFF7A5410)
   val dashColor = goldColor.copy(alpha = if (noorColors.isDark) 0.45f else 0.48f)
@@ -193,19 +210,21 @@ fun TafseerSection(
   val hasContent = !tafseerText.isNullOrBlank()
   val renderLanguage = if (hasContent) language else ReaderTextLanguage.ENGLISH
   val renderRtl = renderLanguage.isRtl
+  val isHeaderUrdu = language == ReaderTextLanguage.URDU
+  val isBodyUrdu = renderLanguage == ReaderTextLanguage.URDU
 
   val bodyFont = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.URDU -> urduFontFamily
     ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val bodySizeSp = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 16.5f * effectiveScale
     ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
     ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
   }
   val bodyLineHeightSp = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> bodySizeSp * 2.25f
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(bodySizeSp)
     ReaderTextLanguage.ARABIC -> bodySizeSp * 1.88f
     ReaderTextLanguage.ENGLISH -> bodySizeSp * 1.64f
   }
@@ -244,22 +263,35 @@ fun TafseerSection(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text(
-            text = if (bookAuthor.isNotBlank()) "$bookName — $bookAuthor" else bookName,
-            fontFamily = when (language) {
-              ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
-              ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
-              ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
-            },
-            fontSize = if (language == ReaderTextLanguage.URDU) 12.5.sp else 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = accentColor,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-              .weight(1f)
-              .padding(end = 8.dp)
-          )
+          val headerSizeSp = if (isHeaderUrdu) 13.5f else 11.5f
+          val headerLineHeightSp = when (language) {
+            ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(headerSizeSp)
+            ReaderTextLanguage.ARABIC -> headerSizeSp * 1.55f
+            ReaderTextLanguage.ENGLISH -> 15.5f
+          }
+          CompositionLocalProvider(
+            LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+          ) {
+            Text(
+              text = if (bookAuthor.isNotBlank()) "$bookName — $bookAuthor" else bookName,
+              fontFamily = when (language) {
+                ReaderTextLanguage.URDU -> urduFontFamily
+                ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+                ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+              },
+              fontSize = headerSizeSp.sp,
+              lineHeight = headerLineHeightSp.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = accentColor,
+              textAlign = if (language.isRtl) TextAlign.Right else TextAlign.Left,
+              style = if (isHeaderUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+            )
+          }
 
           Row(
             modifier = Modifier
@@ -301,21 +333,29 @@ fun TafseerSection(
             .padding(horizontal = 11.dp, vertical = 10.dp)
         ) {
           if (isLoading && !hasContent) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            CompositionLocalProvider(
+              LocalLayoutDirection provides if (isHeaderUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-              CircularProgressIndicator(
-                strokeWidth = 1.8.dp,
-                color = goldColor,
-                modifier = Modifier.size(14.dp)
-              )
-              Text(
-                text = "Loading $bookName...",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 12.sp,
-                color = noorColors.mutedText
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                CircularProgressIndicator(
+                  strokeWidth = 1.8.dp,
+                  color = goldColor,
+                  modifier = Modifier.size(14.dp)
+                )
+                Text(
+                  text = if (isHeaderUrdu) "لوڈ ہو رہا ہے: $bookName..." else "Loading $bookName...",
+                  fontFamily = if (isHeaderUrdu) urduFontFamily else FontFamily.SansSerif,
+                  fontSize = if (isHeaderUrdu) 13.sp else 12.sp,
+                  lineHeight = if (isHeaderUrdu) UrduFontManager.urduLineHeightSp(13f).sp else 16.sp,
+                  textAlign = if (isHeaderUrdu) TextAlign.Right else TextAlign.Left,
+                  style = if (isHeaderUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+                  color = noorColors.mutedText
+                )
+              }
             }
           } else {
             val bodyText = if (hasContent) {
@@ -335,6 +375,7 @@ fun TafseerSection(
                 lineHeight = bodyLineHeightSp.sp,
                 color = if (hasContent) MaterialTheme.colorScheme.onSurface else noorColors.mutedText,
                 textAlign = if (renderRtl) TextAlign.Right else TextAlign.Left,
+                style = if (isBodyUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
                 modifier = Modifier.fillMaxWidth()
               )
             }

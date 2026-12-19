@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +60,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -65,8 +69,10 @@ import com.example.audio.QuranAudioUrls
 import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.theme.CrescentThemeCyclePillButton
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.LocalUrduFontFamily
 import com.example.ui.theme.NotoNaskhArabicFontFamily
-import com.example.ui.theme.NotoNastaliqUrduFontFamily
+import com.example.ui.theme.UrduFontManager
+import com.example.ui.theme.UrduPlatformTextStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -278,6 +284,7 @@ fun Style4EReaderStickyHeader(
         Row(
           modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
           horizontalArrangement = Arrangement.spacedBy(gap),
           verticalAlignment = Alignment.CenterVertically
@@ -293,6 +300,7 @@ fun Style4EReaderStickyHeader(
             onClick = onOpenTafseerMenu,
             modifier = Modifier
               .weight(tafWeight)
+              .fillMaxHeight()
               .testTag("reader_tafseer_pill")
           )
 
@@ -307,6 +315,7 @@ fun Style4EReaderStickyHeader(
             onClick = onOpenTranslationMenu,
             modifier = Modifier
               .weight(trWeight)
+              .fillMaxHeight()
               .testTag("reader_translation_pill")
           )
 
@@ -321,6 +330,7 @@ fun Style4EReaderStickyHeader(
             onClick = onOpenQariSelector,
             modifier = Modifier
               .weight(qariWeight)
+              .fillMaxHeight()
               .testTag("qari_selector_pill")
           )
 
@@ -330,6 +340,7 @@ fun Style4EReaderStickyHeader(
             onClick = onCyclePlaybackSpeed,
             modifier = Modifier
               .width(speedWidth)
+              .fillMaxHeight()
               .testTag("dock_speed_pill")
           )
         }
@@ -550,15 +561,22 @@ private fun Style4ESatinTile(
     else -> LightSatinBevel
   }
 
+  val urduFontFamily = LocalUrduFontFamily.current
+  val isUrdu = valueLanguage == ReaderTextLanguage.URDU
   val valueFontFamily = when (valueLanguage) {
-    ReaderTextLanguage.URDU -> NotoNastaliqUrduFontFamily
+    ReaderTextLanguage.URDU -> urduFontFamily
     ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
     ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
   }
-  val valueFontSize = when (valueLanguage) {
-    ReaderTextLanguage.URDU -> 12.5.sp
-    ReaderTextLanguage.ARABIC -> 11.5.sp
-    ReaderTextLanguage.ENGLISH -> 11.sp
+  val valueFontSizeSp = when (valueLanguage) {
+    ReaderTextLanguage.URDU -> 13f
+    ReaderTextLanguage.ARABIC -> 11.5f
+    ReaderTextLanguage.ENGLISH -> 11f
+  }
+  val valueLineHeightSp = when (valueLanguage) {
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(valueFontSizeSp)
+    ReaderTextLanguage.ARABIC -> valueFontSizeSp * 1.45f
+    ReaderTextLanguage.ENGLISH -> 14f
   }
 
   Column(
@@ -608,11 +626,11 @@ private fun Style4ESatinTile(
       )
     }
 
-    // Bottom value row (`s4e-vr`, height `15.dp`): value + `6.dp` right triangle (`▸`)
+    // Bottom value row (`s4e-vr`): generous height for Urdu Nastaleeq so dots/nuqtay never clip
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(15.dp),
+        .heightIn(min = if (isUrdu) 26.dp else 15.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -622,9 +640,12 @@ private fun Style4ESatinTile(
         Text(
           text = value,
           fontFamily = valueFontFamily,
-          fontSize = valueFontSize,
+          fontSize = valueFontSizeSp.sp,
+          lineHeight = valueLineHeightSp.sp,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
+          textAlign = if (valueLanguage.isRtl) TextAlign.Right else TextAlign.Left,
+          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier
@@ -747,13 +768,17 @@ private fun RightTriangleArrow(
  * Floating Bottom Pill Toast (`mini-toast`):
  * - `bottom = 18.dp + safe inset`, `6.dp x 13.dp` padding, `999.dp` radius
  * - Accent fill with `1.dp` gold border, `11.sp` Medium text
+ * - Automatically renders Urdu toasts in Jameel Noori Nastaleeq (`LocalUrduFontFamily`), RTL,
+ *   and `1.9x` line-height so Urdu dots/nuqtay never clip.
  */
 @Composable
 fun Style4EMiniToast(
   message: String?,
+  language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val fillColor = if (noorColors.isDark) {
     noorColors.homeSubtleSurface
@@ -764,6 +789,31 @@ fun Style4EMiniToast(
     MaterialTheme.colorScheme.onSurface
   } else {
     Color.White
+  }
+
+  val textValue = message.orEmpty()
+  val effectiveLanguage = when {
+    language == ReaderTextLanguage.URDU -> ReaderTextLanguage.URDU
+    language == ReaderTextLanguage.ENGLISH && UrduFontManager.containsUrduCharacters(textValue) ->
+      ReaderTextLanguage.URDU
+    else -> language
+  }
+  val isUrdu = effectiveLanguage == ReaderTextLanguage.URDU
+  val isRtl = effectiveLanguage.isRtl
+  val toastFontFamily = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> urduFontFamily
+    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+  }
+  val toastFontSizeSp = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> 13f
+    ReaderTextLanguage.ARABIC -> 12.5f
+    ReaderTextLanguage.ENGLISH -> 11f
+  }
+  val toastLineHeightSp = when (effectiveLanguage) {
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(toastFontSizeSp)
+    ReaderTextLanguage.ARABIC -> toastFontSizeSp * 1.55f
+    ReaderTextLanguage.ENGLISH -> 15f
   }
 
   AnimatedVisibility(
@@ -785,18 +835,28 @@ fun Style4EMiniToast(
         .clip(MiniToastShape)
         .background(fillColor)
         .border(1.dp, goldColor, MiniToastShape)
-        .padding(vertical = 6.dp, horizontal = 13.dp)
+        .padding(
+          vertical = if (isUrdu) 4.dp else 6.dp,
+          horizontal = if (isUrdu) 14.dp else 13.dp
+        )
         .testTag("reader_mini_toast")
     ) {
-      Text(
-        text = message.orEmpty(),
-        fontFamily = FontFamily.SansSerif,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = textColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
+      CompositionLocalProvider(
+        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+      ) {
+        Text(
+          text = textValue,
+          fontFamily = toastFontFamily,
+          fontSize = toastFontSizeSp.sp,
+          lineHeight = toastLineHeightSp.sp,
+          fontWeight = FontWeight.Medium,
+          color = textColor,
+          textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
     }
   }
 }
