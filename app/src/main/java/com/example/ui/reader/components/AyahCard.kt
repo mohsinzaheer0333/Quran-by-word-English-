@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -63,8 +66,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,13 +87,12 @@ import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.LocalUrduFontFamily
 import com.example.ui.theme.NotoNaskhArabicFontFamily
 import com.example.ui.theme.UrduFontManager
-import com.example.ui.theme.UrduPlatformTextStyle
 import com.example.ui.theme.quranFontFamily
 import com.example.ui.theme.quranFontWeight
 import java.util.Locale
 
 private val AyahCardShape = RoundedCornerShape(10.dp)
-private val TafseerTriggerShape = RoundedCornerShape(6.dp)
+private val TafseerTriggerShape = RoundedCornerShape(7.dp)
 private val AudioCapsuleShape = RoundedCornerShape(6.dp)
 private val ActBtnShape = RoundedCornerShape(4.5.dp)
 private val MushafBoxShape = RoundedCornerShape(8.dp)
@@ -98,7 +102,16 @@ private val Style4EGold = Color(0xFFB6862C)
 private val Style4EGoldInkLight = Color(0xFF7A5410)
 private val Style4EGoldGradStartLight = Color(0xFFFFFDF7)
 private val Style4EGoldGradEndLight = Color(0xFFFBF2DC)
+private val Style4ESatinStartLight = Color(0xFFFAF9F6)
+private val Style4ESatinEndLight = Color(0xFFF2EFE8)
+private val Style4ESatinBevelLight = Color(0xFFDCD5C6)
 private val Style4ECapsuleBgLight = Color(0xFFF4F2EC)
+private val TafseerPillFixedHeight = 32.dp
+private val PillCompactPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
+private val PillCompactLineHeightStyle = LineHeightStyle(
+  alignment = LineHeightStyle.Alignment.Center,
+  trim = LineHeightStyle.Trim.Both
+)
 
 /**
  * Exact Style 4E Ayah Card (`ayah-card`):
@@ -440,7 +453,7 @@ fun AyahCard(
           onRetryTranslation = onRetryTranslation
         )
 
-        // 5. Sleek compact `Read Tafseer · [Selected Tafseer Short Name] ▾` pill on the left below translation
+        // 5. Style 1 Slim Satin Pill (`32.dp` fixed height) on the left + subtle muted Ayah key on the right
         Spacer(modifier = Modifier.height(8.dp))
         Box(
           modifier = Modifier
@@ -450,13 +463,33 @@ fun AyahCard(
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        ReadTafseerTriggerBar(
-          tafseerShortName = tafseerShortName,
-          tafseerLanguage = tafseerLanguage,
-          isExpanded = isTafseerExpanded,
-          onClick = onToggleTafseer,
-          testTag = "read_tafseer_button_${ayah.surahNumber}_${ayah.ayahNumber}"
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          ReadTafseerTriggerBar(
+            tafseerShortName = tafseerShortName,
+            tafseerLanguage = tafseerLanguage,
+            isExpanded = isTafseerExpanded,
+            onClick = onToggleTafseer,
+            testTag = "read_tafseer_button_${ayah.surahNumber}_${ayah.ayahNumber}",
+            modifier = Modifier.weight(1f, fill = false)
+          )
+
+          Text(
+            text = verseRefText,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = noorColors.mutedText.copy(alpha = 0.85f),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+              .padding(start = 8.dp)
+              .testTag("ayah_footer_ref_${ayah.surahNumber}_${ayah.ayahNumber}")
+          )
+        }
 
         // 6. Expandable Per-Ayah Tafseer Drawer directly below the trigger
         TafseerSection(
@@ -477,9 +510,11 @@ fun AyahCard(
 }
 
 /**
- * Sleek, compact left-aligned `Read Tafseer · [Selected Tafseer Short Name] ▾` pill button
- * (`wrapContentWidth()`, `26.dp` height, `10.dp` horizontal padding, `6.dp` radius, `1.dp` border,
- * warm tinted surface, and warm gold tint highlight when expanded).
+ * Style 1 Slim Satin Pill strictly locked to `32.dp` matching the Option 2 header tiles:
+ * - Shows `[Book Icon] Read Tafseer · [Selected Tafseer Short Name] ▾`
+ * - Changes to `Hide Tafseer` with subtle gold highlight and rotated chevron when expanded
+ * - Zero-expansion scaling for Urdu (`10.5.sp`, `includeFontPadding = false`, optically centered)
+ *   and Arabic (`11.sp`, `includeFontPadding = false`) so the pill stays strictly `32.dp` in every language.
  */
 @Composable
 private fun ReadTafseerTriggerBar(
@@ -487,39 +522,43 @@ private fun ReadTafseerTriggerBar(
   tafseerLanguage: ReaderTextLanguage,
   isExpanded: Boolean,
   onClick: () -> Unit,
-  testTag: String
+  testTag: String,
+  modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val goldAccent = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val isUrdu = tafseerLanguage == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(tafseerShortName)
-  val isRtlBook = isUrdu || tafseerLanguage.isRtl
+  val isArabic = !isUrdu && tafseerLanguage == ReaderTextLanguage.ARABIC
+  val isRtlBook = isUrdu || isArabic
   val chevronRotation by animateFloatAsState(
     targetValue = if (isExpanded) 180f else 0f,
     animationSpec = tween(180),
     label = "tafseer_chevron_rotation"
   )
 
-  val bgBrush = if (isExpanded) {
-    if (noorColors.isDark) {
-      Brush.verticalGradient(
-        listOf(
-          noorColors.primaryGold.copy(alpha = 0.24f),
-          noorColors.primaryGold.copy(alpha = 0.12f)
-        )
+  val bgBrush = when {
+    noorColors.isDark && isExpanded -> Brush.verticalGradient(
+      listOf(
+        noorColors.primaryGold.copy(alpha = 0.22f),
+        noorColors.primaryGold.copy(alpha = 0.09f)
       )
-    } else {
-      Brush.verticalGradient(listOf(Style4EGoldGradStartLight, Style4EGoldGradEndLight))
-    }
-  } else {
-    val warmTint = if (noorColors.isDark) noorColors.homeSubtleSurface else Color(0xFFF9F6EE)
-    Brush.verticalGradient(listOf(warmTint, warmTint))
+    )
+    noorColors.isDark -> Brush.verticalGradient(
+      listOf(
+        noorColors.homeSubtleSurface,
+        MaterialTheme.colorScheme.surface
+      )
+    )
+    isExpanded -> Brush.verticalGradient(listOf(Style4EGoldGradStartLight, Style4EGoldGradEndLight))
+    else -> Brush.verticalGradient(listOf(Style4ESatinStartLight, Style4ESatinEndLight))
   }
 
-  val borderColor = if (isExpanded) {
-    goldAccent.copy(alpha = 0.82f)
-  } else {
-    noorColors.cardBorder.copy(alpha = 0.9f)
+  val borderColor = if (isExpanded) goldAccent else noorColors.cardBorder
+  val bottomBevelColor = when {
+    isExpanded -> goldAccent
+    noorColors.isDark -> Color(0xFF060A0F).copy(alpha = 0.85f)
+    else -> Style4ESatinBevelLight
   }
 
   val labelColor = when {
@@ -531,47 +570,56 @@ private fun ReadTafseerTriggerBar(
 
   val shortNameFont = when {
     isUrdu -> urduFontFamily
-    tafseerLanguage == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    isArabic -> NotoNaskhArabicFontFamily
     else -> FontFamily.SansSerif
   }
   val shortNameSizeSp = when {
-    isUrdu -> 11.5f
-    tafseerLanguage == ReaderTextLanguage.ARABIC -> 11f
-    else -> 10.5f
+    isUrdu -> 10.5f
+    isArabic -> 11f
+    else -> 11f
   }
-  val shortNameLineHeightSp = when {
-    isUrdu -> 20f
-    tafseerLanguage == ReaderTextLanguage.ARABIC -> 16f
-    else -> 14f
-  }
+  val compactStyle = LocalTextStyle.current.copy(
+    platformStyle = PillCompactPlatformTextStyle,
+    lineHeightStyle = PillCompactLineHeightStyle
+  )
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
-      modifier = Modifier
+      modifier = modifier
         .wrapContentWidth()
-        .heightIn(min = 26.dp)
+        .height(TafseerPillFixedHeight)
         .clip(TafseerTriggerShape)
         .background(bgBrush)
+        .drawWithContent {
+          drawContent()
+          val bevelH = 1.5.dp.toPx()
+          drawRect(
+            color = bottomBevelColor,
+            topLeft = Offset(0f, size.height - bevelH),
+            size = Size(size.width, bevelH)
+          )
+        }
         .border(1.dp, borderColor, TafseerTriggerShape)
         .clickable(onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = if (isUrdu) 2.dp else 4.dp)
+        .padding(horizontal = 10.dp)
         .testTag(testTag),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp)
+      horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
       Icon(
         imageVector = Icons.AutoMirrored.Filled.MenuBook,
         contentDescription = null,
         tint = goldAccent,
-        modifier = Modifier.size(11.dp)
+        modifier = Modifier.size(12.dp)
       )
       Text(
-        text = "Read Tafseer",
+        text = if (isExpanded) "Hide Tafseer" else "Read Tafseer",
         fontFamily = FontFamily.SansSerif,
-        fontSize = 10.5.sp,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         color = labelColor,
+        style = compactStyle,
         maxLines = 1,
         softWrap = false
       )
@@ -579,31 +627,43 @@ private fun ReadTafseerTriggerBar(
         text = "·",
         fontFamily = FontFamily.SansSerif,
         fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.Bold,
         color = goldAccent.copy(alpha = 0.72f),
-        maxLines = 1
+        style = compactStyle,
+        maxLines = 1,
+        softWrap = false
       )
-      CompositionLocalProvider(
-        LocalLayoutDirection provides if (isRtlBook) LayoutDirection.Rtl else LayoutDirection.Ltr
+      Box(
+        modifier = Modifier
+          .weight(1f, fill = false)
+          .then(if (isUrdu) Modifier.wrapContentHeight(unbounded = true) else Modifier),
+        contentAlignment = Alignment.Center
       ) {
-        Text(
-          text = tafseerShortName,
-          fontFamily = shortNameFont,
-          fontSize = shortNameSizeSp.sp,
-          lineHeight = shortNameLineHeightSp.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isExpanded) 1f else 0.88f),
-          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (isRtlBook) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+          Text(
+            text = tafseerShortName,
+            fontFamily = shortNameFont,
+            fontSize = shortNameSizeSp.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isExpanded) 1f else 0.90f),
+            style = compactStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (isUrdu) Modifier.offset(y = (-1).dp) else Modifier
+          )
+        }
       }
       Icon(
         imageVector = Icons.Default.KeyboardArrowDown,
         contentDescription = if (isExpanded) "Collapse Tafseer" else "Expand Tafseer",
         tint = if (isExpanded) goldAccent else noorColors.mutedText,
         modifier = Modifier
-          .size(13.dp)
+          .size(14.dp)
           .rotate(chevronRotation)
       )
     }
