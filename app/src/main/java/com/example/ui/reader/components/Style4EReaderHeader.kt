@@ -13,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -271,69 +271,54 @@ fun Style4EReaderStickyHeader(
         }
       }
 
-      // HEADER ROW 2 (`s4e-row` — 3 BALANCED STYLE 4E SATIN BOXES)
-      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isNarrow = maxWidth < 375.dp
-        val gap = if (isNarrow) 4.dp else 5.dp
-        val tafWeight = 1.0f
-        val trWeight = 1.04f
-        val qariSpeedWeight = if (isNarrow) 1.38f else 1.34f
-
-        Row(
+      // HEADER ROW 2 (`s4e-row` — 3 SLIMMER BALANCED STYLE 4E SATIN BOXES)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(IntrinsicSize.Min)
+          .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Box 1 (`Tafseer` — weight 0.92f)
+        Style4ESatinTile(
+          label = "Tafseer",
+          value = tafseerValue,
+          icon = Icons.AutoMirrored.Filled.MenuBook,
+          valueLanguage = tafseerLanguage,
+          isOpen = isTafseerMenuOpen,
+          onClick = onOpenTafseerMenu,
           modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .heightIn(min = 44.dp)
-            .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
-          horizontalArrangement = Arrangement.spacedBy(gap),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          // Box 1 (`Tafseer`)
-          Style4ESatinTile(
-            label = "Tafseer",
-            value = tafseerValue,
-            icon = Icons.AutoMirrored.Filled.MenuBook,
-            valueLanguage = tafseerLanguage,
-            isOpen = isTafseerMenuOpen,
-            isNarrow = isNarrow,
-            onClick = onOpenTafseerMenu,
-            modifier = Modifier
-              .weight(tafWeight)
-              .fillMaxHeight()
-              .heightIn(min = 44.dp)
-              .testTag("reader_tafseer_pill")
-          )
+            .weight(0.92f)
+            .fillMaxHeight()
+            .testTag("reader_tafseer_pill")
+        )
 
-          // Box 2 (`Translation`)
-          Style4ESatinTile(
-            label = "Translation",
-            value = translationValue,
-            icon = Icons.Default.Language,
-            valueLanguage = translationLanguage,
-            isOpen = isTranslationMenuOpen,
-            isNarrow = isNarrow,
-            onClick = onOpenTranslationMenu,
-            modifier = Modifier
-              .weight(trWeight)
-              .fillMaxHeight()
-              .heightIn(min = 44.dp)
-              .testTag("reader_translation_pill")
-          )
+        // Box 2 (`Translation` — weight 1.02f)
+        Style4ESatinTile(
+          label = "Translation",
+          value = translationValue,
+          icon = Icons.Default.Language,
+          valueLanguage = translationLanguage,
+          isOpen = isTranslationMenuOpen,
+          onClick = onOpenTranslationMenu,
+          modifier = Modifier
+            .weight(1.02f)
+            .fillMaxHeight()
+            .testTag("reader_translation_pill")
+        )
 
-          // Box 3 (Unified `Qari | Speed` satin box with subtle vertical divider)
-          Style4EUnifiedQariSpeedBox(
-            qariValue = qariValue,
-            isQariOpen = isQariMenuOpen,
-            speedLabel = QuranAudioUrls.formatSpeed(playbackSpeed),
-            isNarrow = isNarrow,
-            onOpenQari = onOpenQariSelector,
-            onCycleSpeed = onCyclePlaybackSpeed,
-            modifier = Modifier
-              .weight(qariSpeedWeight)
-              .fillMaxHeight()
-              .heightIn(min = 44.dp)
-          )
-        }
+        // Box 3 (Unified `Qari | Spd` satin box — weight 1.32f)
+        Style4EUnifiedQariSpeedBox(
+          qariValue = qariValue,
+          isQariOpen = isQariMenuOpen,
+          speedLabel = QuranAudioUrls.formatSpeed(playbackSpeed),
+          onOpenQari = onOpenQariSelector,
+          onCycleSpeed = onCyclePlaybackSpeed,
+          modifier = Modifier
+            .weight(1.32f)
+            .fillMaxHeight()
+        )
       }
 
       // `1.dp` bottom border (`--line`)
@@ -507,11 +492,12 @@ private fun Style4EAutoScrollControl(
 }
 
 /**
- * Style 4E Satin Tile (`Tafseer`, `Translation`, `Qari`):
- * - Radius `7.dp`, padding `top = 4.dp, horizontal = 6.5.dp (5.dp narrow), bottom = 4.dp`, vertical gap `2.dp`
- * - Satin vertical gradient + `1.dp` border + `1.5.dp` bottom bevel edge (`#B6862C` when open)
- * - Top micro-label (`s4e-k`): `8.5.dp` gold icon + `3.dp` gap + `8.sp` Medium `0.2.sp` tracking muted label
- * - Bottom value row (`s4e-vr`, `15.dp` height): `11.sp` Medium (`12.5.sp` Nastaliq for Urdu, `11.5.sp` Naskh for Arabic) + `6.dp` right triangle (`▸`)
+ * Slimmer Style 4E Satin Tile (`Tafseer`, `Translation`):
+ * - Radius `7.dp`, padding `top = 3.dp, horizontal = 7.dp, bottom = 4.dp`, vertical gap `1.dp`
+ * - Top micro-label: `8.5.dp` gold icon + `3.dp` gap + `7.5.sp` Medium muted label
+ * - Bottom value row (`minHeight = 16.dp`, `wrapContentHeight()`): `weight(1f)` text + `3.dp` spacing + `5.5.dp` `▸`
+ *   so RTL Urdu names (`11.sp` Noto Nastaliq, `lineHeight = 18.sp`) never collide with the arrow and
+ *   English text (`10.5.sp`, `lineHeight = 14.sp`) never clips.
  */
 @Composable
 private fun Style4ESatinTile(
@@ -520,7 +506,6 @@ private fun Style4ESatinTile(
   icon: ImageVector,
   valueLanguage: ReaderTextLanguage,
   isOpen: Boolean,
-  isNarrow: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -552,21 +537,22 @@ private fun Style4ESatinTile(
   }
 
   val urduFontFamily = LocalUrduFontFamily.current
-  val isUrdu = valueLanguage == ReaderTextLanguage.URDU
-  val valueFontFamily = when (valueLanguage) {
-    ReaderTextLanguage.URDU -> urduFontFamily
-    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
-    ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+  val isUrdu = valueLanguage == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(value)
+  val effectiveRtl = isUrdu || valueLanguage.isRtl
+  val valueFontFamily = when {
+    isUrdu -> urduFontFamily
+    valueLanguage == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    else -> FontFamily.SansSerif
   }
-  val valueFontSizeSp = when (valueLanguage) {
-    ReaderTextLanguage.URDU -> 13f
-    ReaderTextLanguage.ARABIC -> 11.5f
-    ReaderTextLanguage.ENGLISH -> 11f
+  val valueFontSizeSp = when {
+    isUrdu -> 11f
+    valueLanguage == ReaderTextLanguage.ARABIC -> 11f
+    else -> 10.5f
   }
-  val valueLineHeightSp = when (valueLanguage) {
-    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(valueFontSizeSp)
-    ReaderTextLanguage.ARABIC -> valueFontSizeSp * 1.45f
-    ReaderTextLanguage.ENGLISH -> 14f
+  val valueLineHeightSp = when {
+    isUrdu -> 18f
+    valueLanguage == ReaderTextLanguage.ARABIC -> 16f
+    else -> 14f
   }
 
   Column(
@@ -584,15 +570,10 @@ private fun Style4ESatinTile(
       }
       .border(1.dp, borderColor, SatinTileShape)
       .clickable(onClick = onClick)
-      .padding(
-        top = 4.dp,
-        start = if (isNarrow) 5.5.dp else 7.dp,
-        end = if (isNarrow) 5.5.dp else 7.dp,
-        bottom = 5.dp
-      ),
-    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+      .padding(top = 3.dp, start = 7.dp, end = 7.dp, bottom = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
   ) {
-    // Top micro-label (`s4e-k`): `8.5.dp` gold icon + `3.dp` gap + `8.sp` Medium muted
+    // Top micro-label: `8.5.dp` gold icon + `3.dp` gap + `7.5.sp` Medium muted
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -606,26 +587,27 @@ private fun Style4ESatinTile(
       Text(
         text = label,
         fontFamily = FontFamily.SansSerif,
-        fontSize = 8.sp,
+        fontSize = 7.5.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.2.sp,
-        lineHeight = 9.5.sp,
+        lineHeight = 9.sp,
         color = noorColors.mutedText,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
     }
 
-    // Bottom value row (`s4e-vr`): generous height for Urdu Nastaleeq so dots/nuqtay never clip
+    // Bottom value row (`minHeight = 16.dp`, `wrapContentHeight()`): `weight(1f)` text + `3.dp` gap + `5.5.dp` arrow
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = if (isUrdu) 28.dp else 15.dp),
+        .heightIn(min = 16.dp)
+        .wrapContentHeight(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
+      horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
       CompositionLocalProvider(
-        LocalLayoutDirection provides if (valueLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides if (effectiveRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
       ) {
         Text(
           text = value,
@@ -634,37 +616,33 @@ private fun Style4ESatinTile(
           lineHeight = valueLineHeightSp.sp,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
-          textAlign = if (valueLanguage.isRtl) TextAlign.Right else TextAlign.Left,
+          textAlign = if (effectiveRtl) TextAlign.Right else TextAlign.Left,
           style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .weight(1f)
-            .padding(end = 2.dp)
+          modifier = Modifier.weight(1f)
         )
       }
 
       RightTriangleArrow(
         color = if (isOpen) goldColor else noorColors.mutedText,
-        modifier = Modifier.size(6.dp)
+        modifier = Modifier.size(5.5.dp)
       )
     }
   }
 }
 
 /**
- * Unified Style 4E `Qari | Speed` Satin Box (`minHeight = 44.dp`):
- * - Single satin container split by a thin subtle vertical divider (`|`)
- * - Left side: mic icon + `Qari` micro-label + selected Qari short name
- * - Right side inside the SAME box: subtle gold-tinted `Spd` / `1.0x` tap button (`0.75x`, `1.0x`, `1.25x`, `1.5x`)
- *   vertically centered inside `minHeight = 44.dp` so `1.0x` never clips on any screen size.
+ * Slimmer Unified Style 4E `Qari | Spd` Satin Box (weight `1.32f`):
+ * - Left side: `Qari` selector (`8.5.dp` mic icon + `7.5.sp` label, `10.5.sp` value with `3.dp` gap + `5.5.dp` `▸`)
+ * - Vertical divider: `1.dp` width with `5.dp` top/bottom margin
+ * - Right side: compact `39.dp` fixed-width `Spd` (`7.5.sp` gold) / `1.0x` (`10.5.sp` SemiBold) tap button
  */
 @Composable
 private fun Style4EUnifiedQariSpeedBox(
   qariValue: String,
   isQariOpen: Boolean,
   speedLabel: String,
-  isNarrow: Boolean,
   onOpenQari: () -> Unit,
   onCycleSpeed: () -> Unit,
   modifier: Modifier = Modifier
@@ -715,7 +693,6 @@ private fun Style4EUnifiedQariSpeedBox(
 
   Row(
     modifier = modifier
-      .heightIn(min = 44.dp)
       .clip(SatinTileShape)
       .background(bgBrush)
       .drawWithContent {
@@ -730,21 +707,15 @@ private fun Style4EUnifiedQariSpeedBox(
       .border(1.dp, borderColor, SatinTileShape),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    // Left side: Qari selector (`mic` icon + `Qari` + selected Qari name)
+    // Left side: Qari selector
     Column(
       modifier = Modifier
         .weight(1f)
         .fillMaxHeight()
-        .heightIn(min = 44.dp)
         .clickable(onClick = onOpenQari)
-        .padding(
-          top = 4.dp,
-          start = if (isNarrow) 5.5.dp else 7.dp,
-          end = if (isNarrow) 4.dp else 5.5.dp,
-          bottom = 5.dp
-        )
+        .padding(top = 3.dp, start = 7.dp, end = 6.dp, bottom = 4.dp)
         .testTag("qari_selector_pill"),
-      verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+      verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -759,10 +730,10 @@ private fun Style4EUnifiedQariSpeedBox(
         Text(
           text = "Qari",
           fontFamily = FontFamily.SansSerif,
-          fontSize = 8.sp,
+          fontSize = 7.5.sp,
           fontWeight = FontWeight.Medium,
           letterSpacing = 0.2.sp,
-          lineHeight = 9.5.sp,
+          lineHeight = 9.sp,
           color = noorColors.mutedText,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
@@ -772,22 +743,21 @@ private fun Style4EUnifiedQariSpeedBox(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .heightIn(min = 16.dp),
+          .heightIn(min = 16.dp)
+          .wrapContentHeight(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
       ) {
         Text(
           text = qariValue,
           fontFamily = FontFamily.SansSerif,
-          fontSize = 11.sp,
+          fontSize = 10.5.sp,
           lineHeight = 14.sp,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .weight(1f)
-            .padding(end = 2.dp)
+          modifier = Modifier.weight(1f)
         )
         RightTriangleArrow(
           color = if (isQariOpen) goldColor else noorColors.mutedText,
@@ -796,44 +766,42 @@ private fun Style4EUnifiedQariSpeedBox(
       }
     }
 
-    // Thin subtle vertical divider (`|`)
+    // `1.dp` vertical divider (`5.dp` top/bottom margin)
     Box(
       modifier = Modifier
         .width(1.dp)
         .fillMaxHeight()
-        .padding(vertical = 6.dp)
+        .padding(vertical = 5.dp)
         .background(dividerColor)
     )
 
-    // Right side inside the SAME box: subtle gold-tinted `Spd` / `1.0x` tap button
+    // Right side: compact `39.dp` fixed-width `Spd` / `1.0x` tap area
     Column(
       modifier = Modifier
-        .width(if (isNarrow) 42.dp else 46.dp)
+        .width(39.dp)
         .fillMaxHeight()
-        .heightIn(min = 44.dp)
         .background(speedTintBrush)
         .clickable(onClick = onCycleSpeed)
-        .padding(horizontal = 3.dp, vertical = 4.dp)
+        .padding(horizontal = 2.dp, vertical = 3.dp)
         .testTag("dock_speed_pill"),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center
+      verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
     ) {
       Text(
         text = "Spd",
         fontFamily = FontFamily.SansSerif,
-        fontSize = 8.sp,
+        fontSize = 7.5.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.2.sp,
-        lineHeight = 10.sp,
+        lineHeight = 9.sp,
         color = goldColor,
         maxLines = 1,
         softWrap = false
       )
-      Spacer(modifier = Modifier.height(1.5.dp))
       Text(
         text = speedLabel,
         fontFamily = FontFamily.SansSerif,
-        fontSize = 11.sp,
+        fontSize = 10.5.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
         color = valueAccent,
@@ -865,8 +833,8 @@ private fun RightTriangleArrow(
  * Floating Bottom Pill Toast (`mini-toast`):
  * - `bottom = 18.dp + safe inset`, `6.dp x 13.dp` padding, `999.dp` radius
  * - Accent fill with `1.dp` gold border, `11.sp` Medium text
- * - Automatically renders Urdu toasts in bundled Noto Nastaliq Urdu (`LocalUrduFontFamily`), RTL,
- *   and `2.1x` line-height with `includeFontPadding = true` so Urdu dots/nuqtay never clip.
+ * - Automatically renders Urdu toasts in `Noto Nastaliq Urdu` (`LocalUrduFontFamily`), RTL,
+ *   and `2.25x` line-height with `includeFontPadding = true` so Urdu curves and dots/nuqtay never clip.
  */
 @Composable
 fun Style4EMiniToast(

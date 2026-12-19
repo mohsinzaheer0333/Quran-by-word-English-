@@ -8,34 +8,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Generous Urdu Nastaliq line-height multiplier (`2.1x`) so upper/lower dots (nuqtay)
- * and stacked ligatures in `Noto Nastaliq Urdu` never clip vertically in headers,
+ * Generous Urdu Nastaliq line-height multiplier (`2.25x`) so stacked Nastaliq ligatures
+ * and upper/lower dots (nuqtay) in `Noto Nastaliq Urdu` never clip vertically in headers,
  * cascading menus, translations, tafsirs, or toasts.
  */
-const val URDU_LINE_HEIGHT_MULTIPLIER: Float = 2.1f
+const val URDU_LINE_HEIGHT_MULTIPLIER: Float = 2.25f
 
 /**
  * Enforces `includeFontPadding = true` so full Android Nastaliq ascent/descent bounds
- * are preserved and Urdu dots (nuqtay) never clip.
+ * are preserved and Urdu curves and dots (nuqtay) never clip.
  */
 val UrduPlatformTextStyle: PlatformTextStyle = PlatformTextStyle(includeFontPadding = true)
 
 /**
- * CompositionLocal providing the universal commercial-safe Urdu FontFamily across the entire app:
- * bundled `Noto Nastaliq Urdu` (SIL OFL 1.1, `R.font.noto_nastaliq_urdu`).
+ * CompositionLocal providing the universal reactive Noto Nastaliq Urdu [FontFamily] across the app
+ * (supplied by [UrduFontLoader.rememberUrduFontFamily] in [NoorQuranTheme]).
  */
 val LocalUrduFontFamily = staticCompositionLocalOf<FontFamily> { NotoNastaliqUrduFontFamily }
 
 /**
- * Universal Urdu typography utilities backed exclusively by locally bundled
- * `Noto Nastaliq Urdu` (SIL OFL 1.1) — zero runtime font downloads, 100% offline & commercial-safe.
+ * Universal Urdu typography utilities backed by [UrduFontLoader] and full-glyph
+ * `Noto Nastaliq Urdu` (SIL OFL 1.1).
  */
 object UrduFontManager {
   private val _urduFontFamily = MutableStateFlow<FontFamily>(NotoNastaliqUrduFontFamily)
   val urduFontFamily: StateFlow<FontFamily> = _urduFontFamily.asStateFlow()
 
+  internal fun updateFontFamily(fontFamily: FontFamily) {
+    _urduFontFamily.value = fontFamily
+  }
+
   /**
-   * Computes generous `2.1x` line-height in sp for `Noto Nastaliq Urdu` text.
+   * Computes generous `2.25x` line-height in sp for `Noto Nastaliq Urdu` text.
    */
   fun urduLineHeightSp(fontSizeSp: Float): Float = fontSizeSp * URDU_LINE_HEIGHT_MULTIPLIER
 

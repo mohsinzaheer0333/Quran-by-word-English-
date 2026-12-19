@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -81,6 +82,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val FlyoutShape = RoundedCornerShape(6.dp)
+private val PopupCloseBtnShape = RoundedCornerShape(5.dp)
 private val Style4EGold = Color(0xFFB6862C)
 private val Style4EGoldInkLight = Color(0xFF7A5410)
 private val FlyoutHeaderWarmLight = Color(0xFFFAF9F5)
@@ -145,21 +147,32 @@ fun ReaderZoomPopoverDialog(
             )
           }
 
-          Box(
-            modifier = Modifier
-              .clip(RoundedCornerShape(5.dp))
-              .background(noorColors.homeSubtleSurface)
-              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(5.dp))
-              .clickable(onClick = onReset)
-              .padding(horizontal = 7.dp, vertical = 2.5.dp)
-              .testTag("zoom_reset_button")
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
-            Text(
-              text = "Reset",
-              fontFamily = FontFamily.SansSerif,
-              fontSize = 10.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface
+            Box(
+              modifier = Modifier
+                .clip(PopupCloseBtnShape)
+                .background(noorColors.homeSubtleSurface)
+                .border(1.dp, noorColors.cardBorder, PopupCloseBtnShape)
+                .clickable(onClick = onReset)
+                .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                .testTag("zoom_reset_button")
+            ) {
+              Text(
+                text = "Reset",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+              )
+            }
+
+            PopupCloseIconButton(
+              onClick = onDismiss,
+              contentDescription = "Close Text Size",
+              testTag = "zoom_close_button"
             )
           }
         }
@@ -313,6 +326,7 @@ fun TafseerCascadingFlyoutOverlay(
           headerText = catalog.tafsirFly2Header(activeLang),
           headerIsRtl = activeLang.isRtl,
           headerLanguage = activeLang,
+          onClose = onDismiss,
           testTag = "tafseer_fly2_panel"
         ) {
           books.forEachIndexed { idx, book ->
@@ -415,6 +429,7 @@ fun TranslationCascadingFlyoutOverlay(
           headerText = catalog.translationFly2Header(activeLang),
           headerIsRtl = activeLang.isRtl,
           headerLanguage = activeLang,
+          onClose = onDismiss,
           testTag = "translation_fly2_panel"
         ) {
           books.forEachIndexed { idx, book ->
@@ -499,6 +514,7 @@ fun QariDropdownFlyoutOverlay(
           headerText = "Select Qari",
           headerIsRtl = false,
           headerLanguage = ReaderTextLanguage.ENGLISH,
+          onClose = onDismiss,
           testTag = "qari_dropdown_panel"
         ) {
           val noorColors = LocalNoorColors.current
@@ -616,7 +632,7 @@ private fun Fly1LanguagePanel(
           modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .heightIn(min = if (isUrdu) 38.dp else 32.dp)
+            .heightIn(min = if (isUrdu) 40.dp else 32.dp)
             .background(rowBg)
             .clickable { onSelectLanguage(lang) }
             .testTag("${testTagPrefix}_lang_${lang.badge.lowercase()}"),
@@ -653,8 +669,8 @@ private fun Fly1LanguagePanel(
                 Text(
                   text = lang.fly1Label,
                   fontFamily = if (isUrdu) urduFontFamily else FontFamily.SansSerif,
-                  fontSize = if (isUrdu) 14.5.sp else 12.sp,
-                  lineHeight = if (isUrdu) UrduFontManager.urduLineHeightSp(14.5f).sp else 16.sp,
+                  fontSize = if (isUrdu) 14.sp else 12.sp,
+                  lineHeight = if (isUrdu) UrduFontManager.urduLineHeightSp(14f).sp else 16.sp,
                   fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                   color = if (isActive) {
                     if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight
@@ -707,6 +723,7 @@ private fun FlyoutPopupContainer(
   headerIsRtl: Boolean,
   headerLanguage: ReaderTextLanguage,
   testTag: String,
+  onClose: (() -> Unit)? = null,
   content: @Composable () -> Unit
 ) {
   val noorColors = LocalNoorColors.current
@@ -729,19 +746,26 @@ private fun FlyoutPopupContainer(
       .testTag(testTag)
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Header bar (`f-head`): `5.dp x 10.dp` padding, `10.sp` gold text on warm tint, `1.dp` divider
-      Box(
+      // Header bar (`f-head`): `5.dp x 10.dp` padding, `10.sp` gold text on warm tint + optional `20.dp` `✕` close button
+      Row(
         modifier = Modifier
           .fillMaxWidth()
           .background(headerBg)
-          .padding(vertical = 5.dp, horizontal = 10.dp)
+          .padding(
+            top = 5.dp,
+            bottom = 5.dp,
+            start = 10.dp,
+            end = if (onClose != null) 6.dp else 10.dp
+          ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
         CompositionLocalProvider(
           LocalLayoutDirection provides if (headerIsRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
           val urduFontFamily = LocalUrduFontFamily.current
           val isUrduHeader = headerLanguage == ReaderTextLanguage.URDU
-          val headerSizeSp = if (isUrduHeader) 13f else 10f
+          val headerSizeSp = if (isUrduHeader) 12.5f else 10f
           val headerLineHeightSp = when (headerLanguage) {
             ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(headerSizeSp)
             ReaderTextLanguage.ARABIC -> headerSizeSp * 1.55f
@@ -763,7 +787,15 @@ private fun FlyoutPopupContainer(
             style = if (isUrduHeader) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.weight(1f)
+          )
+        }
+
+        if (onClose != null) {
+          PopupCloseIconButton(
+            onClick = onClose,
+            contentDescription = "Close Menu",
+            testTag = "${testTag}_close_button"
           )
         }
       }
@@ -786,9 +818,35 @@ private fun FlyoutPopupContainer(
   }
 }
 
+@Composable
+private fun PopupCloseIconButton(
+  onClick: () -> Unit,
+  contentDescription: String,
+  testTag: String
+) {
+  val noorColors = LocalNoorColors.current
+  Box(
+    modifier = Modifier
+      .size(20.dp)
+      .clip(PopupCloseBtnShape)
+      .background(MaterialTheme.colorScheme.surface)
+      .border(1.dp, noorColors.cardBorder, PopupCloseBtnShape)
+      .clickable(onClick = onClick)
+      .testTag(testTag),
+    contentAlignment = Alignment.Center
+  ) {
+    Icon(
+      imageVector = Icons.Default.Close,
+      contentDescription = contentDescription,
+      tint = noorColors.mutedText,
+      modifier = Modifier.size(12.dp)
+    )
+  }
+}
+
 /**
  * Step 2 Book List row (`7.dp x 10.dp` padding, `1.dp` divider):
- * - Urdu: RTL, bundled `Noto Nastaliq Urdu` (`LocalUrduFontFamily`, `16.sp` title, `12.5.sp` author, `2.1x` line-height)
+ * - Urdu: RTL, `Noto Nastaliq Urdu` (`LocalUrduFontFamily`, `15.5.sp` title, `12.sp` author, `2.25x` line-height, `includeFontPadding = true`)
  * - Arabic: RTL, `Noto Naskh Arabic` (`13.5.sp` title, `11.sp` author)
  * - English: LTR, Roboto (`12.sp` title, `10.5.sp` author)
  * - Clean book & author names only, with gold checkmark `✓` on selected book
@@ -806,8 +864,8 @@ private fun Fly2BookRow(
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
-  val isRtl = language.isRtl
-  val isUrdu = language == ReaderTextLanguage.URDU
+  val isUrdu = language == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(title)
+  val isRtl = isUrdu || language.isRtl
 
   val rowBg = if (isSelected) {
     if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
@@ -815,30 +873,30 @@ private fun Fly2BookRow(
     Color.Transparent
   }
 
-  val titleFont = when (language) {
-    ReaderTextLanguage.URDU -> urduFontFamily
-    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
-    ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+  val titleFont = when {
+    isUrdu -> urduFontFamily
+    language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    else -> FontFamily.SansSerif
   }
-  val titleSize = when (language) {
-    ReaderTextLanguage.URDU -> 16.sp
-    ReaderTextLanguage.ARABIC -> 13.5.sp
-    ReaderTextLanguage.ENGLISH -> 12.sp
+  val titleSize = when {
+    isUrdu -> 15.5.sp
+    language == ReaderTextLanguage.ARABIC -> 13.5.sp
+    else -> 12.sp
   }
-  val titleLineHeight = when (language) {
-    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(16f).sp
-    ReaderTextLanguage.ARABIC -> (13.5f * 1.55f).sp
-    ReaderTextLanguage.ENGLISH -> 15.5.sp
+  val titleLineHeight = when {
+    isUrdu -> UrduFontManager.urduLineHeightSp(15.5f).sp
+    language == ReaderTextLanguage.ARABIC -> (13.5f * 1.55f).sp
+    else -> 15.5.sp
   }
-  val authorSize = when (language) {
-    ReaderTextLanguage.URDU -> 12.5.sp
-    ReaderTextLanguage.ARABIC -> 11.sp
-    ReaderTextLanguage.ENGLISH -> 10.5.sp
+  val authorSize = when {
+    isUrdu -> 12.sp
+    language == ReaderTextLanguage.ARABIC -> 11.sp
+    else -> 10.5.sp
   }
-  val authorLineHeight = when (language) {
-    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(12.5f).sp
-    ReaderTextLanguage.ARABIC -> (11f * 1.55f).sp
-    ReaderTextLanguage.ENGLISH -> 13.5.sp
+  val authorLineHeight = when {
+    isUrdu -> UrduFontManager.urduLineHeightSp(12f).sp
+    language == ReaderTextLanguage.ARABIC -> (11f * 1.55f).sp
+    else -> 13.5.sp
   }
   val textStyle = if (isUrdu) {
     LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle)

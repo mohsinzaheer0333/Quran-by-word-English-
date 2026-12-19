@@ -64,16 +64,33 @@ class ReaderTypographyAndSanitizerTest {
   }
 
   @Test
-  fun urduFontManager_usesBundledNotoNastaliqUrduWith21xLineHeightAndFontPadding() {
+  fun urduFontLoader_usesFullGlyphNotoNastaliqUrduWith225xLineHeightAndValidatesTtf() {
+    assertEquals(
+      com.example.ui.theme.NotoNastaliqUrduFontFamily,
+      com.example.ui.theme.UrduFontLoader.urduFontFamily.value
+    )
+    assertEquals(
+      com.example.ui.theme.NotoNastaliqUrduFontFamily,
+      com.example.ui.theme.UrduFontFamily.value
+    )
     assertEquals(
       com.example.ui.theme.NotoNastaliqUrduFontFamily,
       com.example.ui.theme.UrduFontManager.urduFontFamily.value
     )
-    assertEquals(2.1f, com.example.ui.theme.URDU_LINE_HEIGHT_MULTIPLIER, 0.001f)
-    assertEquals(33.6f, com.example.ui.theme.UrduFontManager.urduLineHeightSp(16f), 0.01f)
+    assertEquals(2.25f, com.example.ui.theme.URDU_LINE_HEIGHT_MULTIPLIER, 0.001f)
+    assertEquals(34.875f, com.example.ui.theme.UrduFontManager.urduLineHeightSp(15.5f), 0.01f)
     assertEquals(true, com.example.ui.theme.UrduPlatformTextStyle.paragraphStyle?.includeFontPadding)
     org.junit.Assert.assertTrue(
-      com.example.ui.theme.UrduFontManager.containsUrduCharacters("کنز الایمان")
+      com.example.ui.theme.UrduFontLoader.isValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00))
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontLoader.isValidFontHeader("OTTO".toByteArray())
+    )
+    org.junit.Assert.assertFalse(
+      com.example.ui.theme.UrduFontLoader.isValidFontHeader("<htm".toByteArray())
+    )
+    org.junit.Assert.assertTrue(
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("آسان ترجمہ قرآن")
     )
     org.junit.Assert.assertTrue(
       com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو تفاسیر (2)")

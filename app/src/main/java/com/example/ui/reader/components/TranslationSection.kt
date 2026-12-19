@@ -58,7 +58,7 @@ import com.example.ui.theme.UrduFontManager
 import com.example.ui.theme.UrduPlatformTextStyle
 
 private val TafseerInnerBoxShape = RoundedCornerShape(7.dp)
-private val ClosePillShape = RoundedCornerShape(4.dp)
+private val ClosePillShape = RoundedCornerShape(5.dp)
 private val DashedBorderEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
 private val Style4EGold = Color(0xFFB6862C)
 
@@ -68,7 +68,7 @@ private val Style4EGold = Color(0xFFB6862C)
  * - Selected translator's name (`10.5.sp` gold)
  * - Language-authentic typography scaled by `pageScale`:
  *   * English (LTR): `Merriweather` (`13.5.sp * pageScale`)
- *   * Urdu (RTL): bundled `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, `16.5.sp * pageScale`, `2.1x` line-height)
+ *   * Urdu (RTL): `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, `15.5.sp * pageScale`, `2.25x` line-height, `includeFontPadding = true`)
  *   * Arabic (RTL): `Noto Naskh Arabic` (`16.5.sp * pageScale`, line-height `1.85`)
  */
 @Composable
@@ -99,7 +99,7 @@ fun TranslationSection(
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val textSizeSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> 16.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
     ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
     ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
   }
@@ -109,8 +109,9 @@ fun TranslationSection(
     ReaderTextLanguage.ENGLISH -> textSizeSp * 1.62f
   }
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
-  val isUrduLabel = !isUsingFallbackEnglish && language == ReaderTextLanguage.URDU
-  val labelSizeSp = if (isUrduLabel) 13f else 10.5f
+  val isUrduLabel = language == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(label)
+  val isRtlLabel = isUrduLabel || (!isUsingFallbackEnglish && language.isRtl)
+  val labelSizeSp = if (isUrduLabel) 13.5f else 10.5f
   val labelLineHeightSp = if (isUrduLabel) UrduFontManager.urduLineHeightSp(labelSizeSp) else 15f
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -125,33 +126,33 @@ fun TranslationSection(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      // Selected translator's name (`10.5.sp` / Urdu `13.sp` gold) + smooth loading indicator while fetching
+      // Selected translator's name (`10.5.sp` / Urdu `13.5.sp` gold) + smooth loading indicator while fetching
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         CompositionLocalProvider(
-          LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+          LocalLayoutDirection provides if (isRtlLabel) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
           Text(
             text = label,
             fontFamily = when {
+              isUrduLabel -> urduFontFamily
               isUsingFallbackEnglish -> FontFamily.SansSerif
-              language == ReaderTextLanguage.URDU -> urduFontFamily
               language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
               else -> FontFamily.SansSerif
             },
             fontSize = labelSizeSp.sp,
             lineHeight = labelLineHeightSp.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (isRtl) 0.sp else 0.2.sp,
+            letterSpacing = if (isRtlLabel) 0.sp else 0.2.sp,
             color = goldColor,
             style = if (isUrduLabel) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-            textAlign = if (isRtl) TextAlign.Right else TextAlign.Left
+            textAlign = if (isRtlLabel) TextAlign.Right else TextAlign.Left
           )
         }
 
@@ -201,7 +202,7 @@ fun TranslationSection(
  * Expandable Per-Ayah Tafseer Drawer at the bottom of the Ayah card:
  * - Smoothly expands a dashed-border section showing Tafsir title & author (`11.5.sp`) + `Close ✕`
  * - Renders Tafsir text inside a subtle rounded box in `Merriweather` (English LTR),
- *   bundled `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, Urdu RTL, `2.1x` line-height),
+ *   `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, Urdu RTL, `15.5.sp * pageScale`, `2.25x` line-height, `includeFontPadding = true`),
  *   or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
  */
 @Composable
@@ -236,7 +237,7 @@ fun TafseerSection(
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val bodySizeSp = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> 16.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
     ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
     ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
   }
@@ -310,30 +311,21 @@ fun TafseerSection(
             )
           }
 
-          Row(
+          Box(
             modifier = Modifier
-              .height(22.dp)
+              .size(20.dp)
               .clip(ClosePillShape)
               .background(noorColors.homeSubtleSurface)
               .border(1.dp, noorColors.cardBorder, ClosePillShape)
               .clickable(onClick = onClose)
-              .padding(horizontal = 6.dp)
               .testTag("ayah_tafseer_close_$verseTag"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            contentAlignment = Alignment.Center
           ) {
-            Text(
-              text = "Close",
-              fontFamily = FontFamily.SansSerif,
-              fontSize = 10.5.sp,
-              fontWeight = FontWeight.Medium,
-              color = noorColors.mutedText
-            )
             Icon(
               imageVector = Icons.Default.Close,
               contentDescription = "Close Tafseer",
               tint = noorColors.mutedText,
-              modifier = Modifier.size(11.dp)
+              modifier = Modifier.size(12.dp)
             )
           }
         }
