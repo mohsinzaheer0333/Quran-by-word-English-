@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,6 +44,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +60,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -89,6 +94,12 @@ private val LightSatinOpenEnd = Color(0xFFFAF1DD)
 private val LightSatinBevel = Color(0xFFDCD5C6)
 private val LightSpeedStart = Color(0xFFFCF7EB)
 private val LightSpeedEnd = Color(0xFFF5E8CA)
+private val HeaderBoxFixedHeight = 46.dp
+private val HeaderCompactPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
+private val HeaderCompactLineHeightStyle = LineHeightStyle(
+  alignment = LineHeightStyle.Alignment.Center,
+  trim = LineHeightStyle.Trim.Both
+)
 
 /**
  * Exact Style 4E Ultra-Slim Satin Tiles Sticky Header:
@@ -271,16 +282,15 @@ fun Style4EReaderStickyHeader(
         }
       }
 
-      // HEADER ROW 2 (`s4e-row` — 3 SLIMMER BALANCED STYLE 4E SATIN BOXES)
+      // HEADER ROW 2 (`s4e-row` — 3 LOCKED 46.dp STYLE 4E SATIN BOXES)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(IntrinsicSize.Min)
           .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Box 1 (`Tafseer` — weight 0.92f)
+        // Box 1 (`Tafseer` — weight 0.92f, fixed 46.dp height)
         Style4ESatinTile(
           label = "Tafseer",
           value = tafseerValue,
@@ -290,11 +300,11 @@ fun Style4EReaderStickyHeader(
           onClick = onOpenTafseerMenu,
           modifier = Modifier
             .weight(0.92f)
-            .fillMaxHeight()
+            .height(HeaderBoxFixedHeight)
             .testTag("reader_tafseer_pill")
         )
 
-        // Box 2 (`Translation` — weight 1.02f)
+        // Box 2 (`Translation` — weight 1.02f, fixed 46.dp height)
         Style4ESatinTile(
           label = "Translation",
           value = translationValue,
@@ -304,11 +314,11 @@ fun Style4EReaderStickyHeader(
           onClick = onOpenTranslationMenu,
           modifier = Modifier
             .weight(1.02f)
-            .fillMaxHeight()
+            .height(HeaderBoxFixedHeight)
             .testTag("reader_translation_pill")
         )
 
-        // Box 3 (Unified `Qari | Spd` satin box — weight 1.32f)
+        // Box 3 (Unified `Qari | Spd` satin box — weight 1.32f, fixed 46.dp height)
         Style4EUnifiedQariSpeedBox(
           qariValue = qariValue,
           isQariOpen = isQariMenuOpen,
@@ -317,7 +327,7 @@ fun Style4EReaderStickyHeader(
           onCycleSpeed = onCyclePlaybackSpeed,
           modifier = Modifier
             .weight(1.32f)
-            .fillMaxHeight()
+            .height(HeaderBoxFixedHeight)
         )
       }
 
@@ -492,12 +502,15 @@ private fun Style4EAutoScrollControl(
 }
 
 /**
- * Slimmer Style 4E Satin Tile (`Tafseer`, `Translation`):
- * - Radius `7.dp`, padding `top = 3.dp, horizontal = 7.dp, bottom = 4.dp`, vertical gap `1.dp`
- * - Top micro-label: `8.5.dp` gold icon + `3.dp` gap + `7.5.sp` Medium muted label
- * - Bottom value row (`minHeight = 16.dp`, `wrapContentHeight()`): `weight(1f)` text + `3.dp` spacing + `5.5.dp` `▸`
- *   so RTL Urdu names (`11.sp` Noto Nastaliq, `lineHeight = 18.sp`) never collide with the arrow and
- *   English text (`10.5.sp`, `lineHeight = 14.sp`) never clips.
+ * Locked `46.dp` Style 4E Satin Tile (`Tafseer`, `Translation`):
+ * - Fixed `46.dp` height, `Arrangement.SpaceBetween`, `padding(top = 5.dp, bottom = 5.dp, start = 8.dp, end = 7.dp)`
+ *   so all top micro-labels align on the exact same horizontal line regardless of selected language.
+ * - Compact header-only typography:
+ *   * Urdu: `Noto Nastaliq Urdu` auto-fit `9.5.sp -> 8.5.sp`, `includeFontPadding = false`,
+ *     `LineHeightStyle(Center, Trim.Both)`, `lineHeight = 14.sp`, inside unbounded `wrapContentHeight`
+ *     with `5.dp` end padding before the `▸` arrow.
+ *   * Arabic: `Noto Naskh Arabic` `10.5.sp`, `includeFontPadding = false`, `lineHeight = 14.sp`.
+ *   * English: crisp `11.sp` Roboto, `lineHeight = 14.sp`.
  */
 @Composable
 private fun Style4ESatinTile(
@@ -538,21 +551,28 @@ private fun Style4ESatinTile(
 
   val urduFontFamily = LocalUrduFontFamily.current
   val isUrdu = valueLanguage == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(value)
-  val effectiveRtl = isUrdu || valueLanguage.isRtl
+  val isArabic = !isUrdu && valueLanguage == ReaderTextLanguage.ARABIC
+  val effectiveRtl = isUrdu || isArabic
+
+  var urduAutoFitSizeSp by remember(value) { mutableFloatStateOf(9.5f) }
+
   val valueFontFamily = when {
     isUrdu -> urduFontFamily
-    valueLanguage == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    isArabic -> NotoNaskhArabicFontFamily
     else -> FontFamily.SansSerif
   }
   val valueFontSizeSp = when {
-    isUrdu -> 11f
-    valueLanguage == ReaderTextLanguage.ARABIC -> 11f
-    else -> 10.5f
+    isUrdu -> urduAutoFitSizeSp
+    isArabic -> 10.5f
+    else -> 11f
   }
-  val valueLineHeightSp = when {
-    isUrdu -> 18f
-    valueLanguage == ReaderTextLanguage.ARABIC -> 16f
-    else -> 14f
+  val valueTextStyle = if (isUrdu || isArabic) {
+    LocalTextStyle.current.copy(
+      platformStyle = HeaderCompactPlatformTextStyle,
+      lineHeightStyle = HeaderCompactLineHeightStyle
+    )
+  } else {
+    LocalTextStyle.current
   }
 
   Column(
@@ -570,10 +590,10 @@ private fun Style4ESatinTile(
       }
       .border(1.dp, borderColor, SatinTileShape)
       .clickable(onClick = onClick)
-      .padding(top = 3.dp, start = 7.dp, end = 7.dp, bottom = 4.dp),
-    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+      .padding(top = 5.dp, bottom = 5.dp, start = 8.dp, end = 7.dp),
+    verticalArrangement = Arrangement.SpaceBetween
   ) {
-    // Top micro-label: `8.5.dp` gold icon + `3.dp` gap + `7.5.sp` Medium muted
+    // Top micro-label aligned on the exact same top horizontal line across all 3 boxes
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -597,31 +617,43 @@ private fun Style4ESatinTile(
       )
     }
 
-    // Bottom value row (`minHeight = 16.dp`, `wrapContentHeight()`): `weight(1f)` text + `3.dp` gap + `5.5.dp` arrow
+    // Bottom value row: fixed compact slot; Urdu uses unbounded wrapContentHeight + 5.dp end padding
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = 16.dp)
-        .wrapContentHeight(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(3.dp)
+        .height(16.dp),
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      CompositionLocalProvider(
-        LocalLayoutDirection provides if (effectiveRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .then(if (isUrdu) Modifier.wrapContentHeight(unbounded = true) else Modifier)
+          .padding(end = if (isUrdu) 5.dp else 3.dp),
+        contentAlignment = Alignment.CenterStart
       ) {
-        Text(
-          text = value,
-          fontFamily = valueFontFamily,
-          fontSize = valueFontSizeSp.sp,
-          lineHeight = valueLineHeightSp.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-          textAlign = if (effectiveRtl) TextAlign.Right else TextAlign.Left,
-          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f)
-        )
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (effectiveRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+          Text(
+            text = value,
+            fontFamily = valueFontFamily,
+            fontSize = valueFontSizeSp.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = if (effectiveRtl) TextAlign.Right else TextAlign.Left,
+            style = valueTextStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+              if (isUrdu && result.hasVisualOverflow && urduAutoFitSizeSp > 8.5f) {
+                urduAutoFitSizeSp = (urduAutoFitSizeSp - 0.5f).coerceAtLeast(8.5f)
+              }
+            },
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
       }
 
       RightTriangleArrow(
@@ -633,10 +665,9 @@ private fun Style4ESatinTile(
 }
 
 /**
- * Slimmer Unified Style 4E `Qari | Spd` Satin Box (weight `1.32f`):
- * - Left side: `Qari` selector (`8.5.dp` mic icon + `7.5.sp` label, `10.5.sp` value with `3.dp` gap + `5.5.dp` `▸`)
- * - Vertical divider: `1.dp` width with `5.dp` top/bottom margin
- * - Right side: compact `39.dp` fixed-width `Spd` (`7.5.sp` gold) / `1.0x` (`10.5.sp` SemiBold) tap button
+ * Locked `46.dp` Unified Style 4E `Qari | Spd` Satin Box (weight `1.32f`):
+ * - Exact same `46.dp` height, `Arrangement.SpaceBetween`, and `top = 5.dp, bottom = 5.dp` padding so
+ *   `Qari` and `Spd` micro-labels align seamlessly on the exact same top horizontal line as `Tafseer` and `Translation`.
  */
 @Composable
 private fun Style4EUnifiedQariSpeedBox(
@@ -707,15 +738,15 @@ private fun Style4EUnifiedQariSpeedBox(
       .border(1.dp, borderColor, SatinTileShape),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    // Left side: Qari selector
+    // Left side: Qari selector aligned to exact top/bottom 5.dp baseline
     Column(
       modifier = Modifier
         .weight(1f)
         .fillMaxHeight()
         .clickable(onClick = onOpenQari)
-        .padding(top = 3.dp, start = 7.dp, end = 6.dp, bottom = 4.dp)
+        .padding(top = 5.dp, bottom = 5.dp, start = 8.dp, end = 7.dp)
         .testTag("qari_selector_pill"),
-      verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+      verticalArrangement = Arrangement.SpaceBetween
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -743,15 +774,14 @@ private fun Style4EUnifiedQariSpeedBox(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .heightIn(min = 16.dp)
-          .wrapContentHeight(),
+          .height(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
       ) {
         Text(
           text = qariValue,
           fontFamily = FontFamily.SansSerif,
-          fontSize = 10.5.sp,
+          fontSize = 11.sp,
           lineHeight = 14.sp,
           fontWeight = FontWeight.Medium,
           color = MaterialTheme.colorScheme.onSurface,
@@ -775,17 +805,17 @@ private fun Style4EUnifiedQariSpeedBox(
         .background(dividerColor)
     )
 
-    // Right side: compact `39.dp` fixed-width `Spd` / `1.0x` tap area
+    // Right side: compact `39.dp` fixed-width `Spd` / `1.0x` tap area aligned to exact top/bottom 5.dp baseline
     Column(
       modifier = Modifier
         .width(39.dp)
         .fillMaxHeight()
         .background(speedTintBrush)
         .clickable(onClick = onCycleSpeed)
-        .padding(horizontal = 2.dp, vertical = 3.dp)
+        .padding(top = 5.dp, bottom = 5.dp, start = 2.dp, end = 2.dp)
         .testTag("dock_speed_pill"),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+      verticalArrangement = Arrangement.SpaceBetween
     ) {
       Text(
         text = "Spd",
@@ -798,17 +828,22 @@ private fun Style4EUnifiedQariSpeedBox(
         maxLines = 1,
         softWrap = false
       )
-      Text(
-        text = speedLabel,
-        fontFamily = FontFamily.SansSerif,
-        fontSize = 10.5.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = valueAccent,
-        maxLines = 1,
-        softWrap = false,
-        textAlign = TextAlign.Center
-      )
+      Box(
+        modifier = Modifier.height(16.dp),
+        contentAlignment = Alignment.Center
+      ) {
+        Text(
+          text = speedLabel,
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 10.5.sp,
+          lineHeight = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = valueAccent,
+          maxLines = 1,
+          softWrap = false,
+          textAlign = TextAlign.Center
+        )
+      }
     }
   }
 }
