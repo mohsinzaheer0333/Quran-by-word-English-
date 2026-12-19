@@ -2,6 +2,7 @@ package com.example.ui.reader.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,27 +32,33 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -58,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,13 +76,19 @@ import com.example.model.Ayah
 import com.example.model.MushafScript
 import com.example.model.WordTranslation
 import com.example.ui.reader.ReaderTextLanguage
+import com.example.ui.theme.AudioSeekBarGold
+import com.example.ui.theme.AudioSeekBarNavy
 import com.example.ui.theme.LocalNoorColors
+import com.example.ui.theme.LocalUrduFontFamily
+import com.example.ui.theme.NotoNaskhArabicFontFamily
+import com.example.ui.theme.UrduFontManager
+import com.example.ui.theme.UrduPlatformTextStyle
 import com.example.ui.theme.quranFontFamily
 import com.example.ui.theme.quranFontWeight
 import java.util.Locale
 
 private val AyahCardShape = RoundedCornerShape(10.dp)
-private val TafMiniBtnShape = RoundedCornerShape(5.dp)
+private val TafseerTriggerShape = RoundedCornerShape(7.dp)
 private val AudioCapsuleShape = RoundedCornerShape(6.dp)
 private val ActBtnShape = RoundedCornerShape(4.5.dp)
 private val MushafBoxShape = RoundedCornerShape(8.dp)
@@ -112,14 +127,18 @@ fun AyahCard(
   translationLabel: String = "Saheeh International",
   translationLanguage: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   isLoadingTranslation: Boolean = false,
+  translationErrorMessage: String? = null,
+  onRetryTranslation: (() -> Unit)? = null,
   isTafseerExpanded: Boolean = false,
   tafseerLabel: String = "Tafsir Ibn Kathir",
+  tafseerShortName: String = "Ibn Kathir",
   tafseerAuthor: String = "Hafiz Ibn Kathir",
   tafseerText: String? = null,
   tafseerLanguage: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   isLoadingTafseer: Boolean = false,
   onToggleTafseer: () -> Unit = {},
   onCloseTafseer: () -> Unit = {},
+  onRetryTafseer: (() -> Unit)? = null,
   audioLoopMode: AyahPlaybackLoopMode = AyahPlaybackLoopMode.ONCE,
   isAyahActive: Boolean = false,
   isAyahPlaying: Boolean = false,
@@ -147,8 +166,12 @@ fun AyahCard(
 
   val goldAccent = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val isCardHighlighted = isAyahActive || isAyahPlaying || isAyahBuffering || isWordAudioActive
-  val verseRefText = String.format(Locale.US, "%d:%d", ayah.surahNumber, ayah.ayahNumber)
-  val verseEndNumber = String.format(Locale.US, "(%d)", ayah.ayahNumber)
+  val verseRefText = remember(ayah.surahNumber, ayah.ayahNumber) {
+    String.format(Locale.US, "%d:%d", ayah.surahNumber, ayah.ayahNumber)
+  }
+  val verseEndNumber = remember(ayah.ayahNumber) {
+    String.format(Locale.US, "(%d)", ayah.ayahNumber)
+  }
 
   val activeCardBorder = if (noorColors.isDark) {
     noorColors.primaryGold.copy(alpha = 0.62f)
@@ -176,7 +199,6 @@ fun AyahCard(
     modifier = modifier
       .fillMaxWidth()
       .then(glowModifier)
-      .graphicsLayer()
       .testTag("ayah_card_${ayah.surahNumber}_${ayah.ayahNumber}")
       .border(
         width = 1.dp,
@@ -206,72 +228,16 @@ fun AyahCard(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          // Left (`ayah-head-left`, gap 6.dp): Ayah key (`3:2`) + `taf-mini-btn`
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            Text(
-              text = verseRefText,
-              fontFamily = FontFamily.SansSerif,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Medium,
-              color = if (isCardHighlighted) goldAccent else noorColors.mutedText,
-              maxLines = 1,
-              modifier = Modifier.testTag("ayah_ref_pill_${ayah.surahNumber}_${ayah.ayahNumber}")
-            )
-
-            // `taf-mini-btn` (`22.dp` height, `6.dp`/`5.dp` hPad, `5.dp` radius, `10.dp` gold book icon + `Tafseer`)
-            val tafBgBrush = if (isTafseerExpanded) {
-              if (noorColors.isDark) {
-                Brush.verticalGradient(
-                  listOf(
-                    noorColors.primaryGold.copy(alpha = 0.24f),
-                    noorColors.primaryGold.copy(alpha = 0.11f)
-                  )
-                )
-              } else {
-                Brush.verticalGradient(listOf(Style4EGoldGradStartLight, Style4EGoldGradEndLight))
-              }
-            } else {
-              val idleSurface = noorColors.homeSubtleSurface
-              Brush.verticalGradient(listOf(idleSurface, idleSurface))
-            }
-            val tafBorderColor = if (isTafseerExpanded) goldAccent else noorColors.cardBorder
-            val tafTextColor = when {
-              isTafseerExpanded && noorColors.isDark -> noorColors.lightGold
-              isTafseerExpanded -> Style4EGoldInkLight
-              else -> MaterialTheme.colorScheme.onSurface
-            }
-
-            Row(
-              modifier = Modifier
-                .height(22.dp)
-                .clip(TafMiniBtnShape)
-                .background(tafBgBrush)
-                .border(1.dp, tafBorderColor, TafMiniBtnShape)
-                .clickable(onClick = onToggleTafseer)
-                .padding(horizontal = if (isNarrow) 5.dp else 6.dp)
-                .testTag("read_tafseer_button_${ayah.surahNumber}_${ayah.ayahNumber}"),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(3.5.dp)
-            ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                contentDescription = null,
-                tint = goldAccent,
-                modifier = Modifier.size(10.dp)
-              )
-              Text(
-                text = "Tafseer",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = tafTextColor,
-                maxLines = 1
-              )
-            }
-          }
+          // Left: ONLY the Ayah key (`1:3`, `11.sp` Medium muted or gold when active)
+          Text(
+            text = verseRefText,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (isCardHighlighted) goldAccent else noorColors.mutedText,
+            maxLines = 1,
+            modifier = Modifier.testTag("ayah_ref_pill_${ayah.surahNumber}_${ayah.ayahNumber}")
+          )
 
           // Right (`ayah-audio-capsule`): 24.dp height, 6.dp radius, 1.5.dp padding/gap, 1.dp border, tint bg
           val capsuleBg = if (noorColors.isDark) noorColors.homeSubtleSurface else Style4ECapsuleBgLight
@@ -304,6 +270,7 @@ fun AyahCard(
               label = primaryLabel,
               icon = primaryIcon,
               isActive = isPlayOnceActive,
+              isBuffering = isAyahBuffering && !isAyahPaused,
               showIconWhenActive = isAyahActive,
               accentIconWhenInactive = isAyahActive && !isPlayOnceActive,
               isNarrow = isNarrow,
@@ -390,15 +357,20 @@ fun AyahCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
               ) {
                 ayah.words.forEach { word ->
-                  val isHeroWordActive = activeWordPosition == word.position
-                  HeroAyahWordToken(
-                    word = word,
-                    mushafScript = mushafScript,
-                    arabicFontSize = mushafFontSize,
-                    lineHeight = mushafLineHeight,
-                    isHighlighted = isHeroWordActive,
-                    onClick = { onWordClick(word) }
-                  )
+                  key(word.position) {
+                    val isHeroWordActive = activeWordPosition == word.position
+                    val onHeroWordClick = remember(word.position, onWordClick) {
+                      { onWordClick(word) }
+                    }
+                    HeroAyahWordToken(
+                      word = word,
+                      mushafScript = mushafScript,
+                      arabicFontSize = mushafFontSize,
+                      lineHeight = mushafLineHeight,
+                      isHighlighted = isHeroWordActive,
+                      onClick = onHeroWordClick
+                    )
+                  }
                 }
 
                 // Gold Ayah end `(2)` (`14.sp * pageScale`)
@@ -463,10 +435,30 @@ fun AyahCard(
           label = translationLabel,
           language = translationLanguage,
           isUsingFallbackEnglish = translationLanguage != ReaderTextLanguage.ENGLISH && !hasOverride,
-          isLoading = isLoadingTranslation && !hasOverride
+          isLoading = isLoadingTranslation && !hasOverride,
+          offlineErrorMessage = if (!hasOverride) translationErrorMessage else null,
+          onRetryTranslation = onRetryTranslation
         )
 
-        // 5. Expandable Per-Ayah Tafseer Drawer
+        // 5. Refined `Read Tafseer · [Selected Tafseer Short Name] ▾` trigger directly below translation
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(noorColors.cardBorder.copy(alpha = 0.72f))
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
+        ReadTafseerTriggerBar(
+          tafseerShortName = tafseerShortName,
+          tafseerLanguage = tafseerLanguage,
+          isExpanded = isTafseerExpanded,
+          onClick = onToggleTafseer,
+          testTag = "read_tafseer_button_${ayah.surahNumber}_${ayah.ayahNumber}"
+        )
+
+        // 6. Expandable Per-Ayah Tafseer Drawer directly below the trigger
         TafseerSection(
           visible = isTafseerExpanded,
           bookName = tafseerLabel,
@@ -476,7 +468,159 @@ fun AyahCard(
           pageScale = effectiveScale,
           language = tafseerLanguage,
           onClose = onCloseTafseer,
+          onRetry = onRetryTafseer,
           verseTag = "${ayah.surahNumber}_${ayah.ayahNumber}"
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Refined `Read Tafseer · [Selected Tafseer Short Name] ▾` button placed directly below the translation.
+ * Uses a full 48.dp minimum interactive target while keeping a sleek Style 4E satin pill appearance.
+ */
+@Composable
+private fun ReadTafseerTriggerBar(
+  tafseerShortName: String,
+  tafseerLanguage: ReaderTextLanguage,
+  isExpanded: Boolean,
+  onClick: () -> Unit,
+  testTag: String
+) {
+  val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
+  val goldAccent = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val isUrdu = tafseerLanguage == ReaderTextLanguage.URDU
+  val isRtlBook = tafseerLanguage.isRtl
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (isExpanded) 180f else 0f,
+    animationSpec = tween(180),
+    label = "tafseer_chevron_rotation"
+  )
+
+  val bgBrush = if (isExpanded) {
+    if (noorColors.isDark) {
+      Brush.verticalGradient(
+        listOf(
+          noorColors.primaryGold.copy(alpha = 0.22f),
+          noorColors.primaryGold.copy(alpha = 0.10f)
+        )
+      )
+    } else {
+      Brush.verticalGradient(listOf(Style4EGoldGradStartLight, Style4EGoldGradEndLight))
+    }
+  } else {
+    val subtle = noorColors.homeSubtleSurface
+    Brush.verticalGradient(listOf(subtle, subtle))
+  }
+
+  val borderColor = if (isExpanded) {
+    goldAccent.copy(alpha = 0.78f)
+  } else {
+    noorColors.cardBorder.copy(alpha = 0.85f)
+  }
+
+  val titleColor = when {
+    isExpanded && noorColors.isDark -> noorColors.lightGold
+    isExpanded -> Style4EGoldInkLight
+    noorColors.isDark -> noorColors.primaryGold
+    else -> Style4EGoldInkLight
+  }
+
+  val shortNameFont = when (tafseerLanguage) {
+    ReaderTextLanguage.URDU -> urduFontFamily
+    ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+  }
+  val shortNameSizeSp = when (tafseerLanguage) {
+    ReaderTextLanguage.URDU -> 13.5f
+    ReaderTextLanguage.ARABIC -> 12f
+    ReaderTextLanguage.ENGLISH -> 11f
+  }
+  val shortNameLineHeightSp = when (tafseerLanguage) {
+    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(shortNameSizeSp)
+    ReaderTextLanguage.ARABIC -> shortNameSizeSp * 1.55f
+    ReaderTextLanguage.ENGLISH -> 15f
+  }
+
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .minimumInteractiveComponentSize()
+        .clip(TafseerTriggerShape)
+        .clickable(onClick = onClick)
+        .padding(vertical = 4.dp)
+        .testTag(testTag),
+      contentAlignment = Alignment.Center
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = if (isUrdu) 40.dp else 32.dp)
+          .clip(TafseerTriggerShape)
+          .background(bgBrush)
+          .border(1.dp, borderColor, TafseerTriggerShape)
+          .padding(horizontal = 10.dp, vertical = if (isUrdu) 3.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+            contentDescription = null,
+            tint = goldAccent,
+            modifier = Modifier.size(12.dp)
+          )
+          Text(
+            text = "Read Tafseer",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = titleColor,
+            maxLines = 1,
+            softWrap = false
+          )
+          Text(
+            text = "·",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldAccent.copy(alpha = 0.7f),
+            maxLines = 1
+          )
+          CompositionLocalProvider(
+            LocalLayoutDirection provides if (isRtlBook) LayoutDirection.Rtl else LayoutDirection.Ltr
+          ) {
+            Text(
+              text = tafseerShortName,
+              fontFamily = shortNameFont,
+              fontSize = shortNameSizeSp.sp,
+              lineHeight = shortNameLineHeightSp.sp,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isExpanded) 1f else 0.88f),
+              style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false)
+            )
+          }
+        }
+
+        Icon(
+          imageVector = Icons.Default.KeyboardArrowDown,
+          contentDescription = if (isExpanded) "Collapse Tafseer" else "Expand Tafseer",
+          tint = if (isExpanded) goldAccent else noorColors.mutedText,
+          modifier = Modifier
+            .size(16.dp)
+            .rotate(chevronRotation)
         )
       }
     }
@@ -506,6 +650,7 @@ private fun CapsuleActionButton(
   isNarrow: Boolean,
   onClick: () -> Unit,
   testTag: String,
+  isBuffering: Boolean = false,
   showIconWhenActive: Boolean = false,
   accentIconWhenInactive: Boolean = false
 ) {
@@ -547,7 +692,13 @@ private fun CapsuleActionButton(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(2.5.dp)
   ) {
-    if (isActive && !showIconWhenActive) {
+    if (isBuffering) {
+      CircularProgressIndicator(
+        strokeWidth = 1.4.dp,
+        color = goldAccent,
+        modifier = Modifier.size(9.5.dp)
+      )
+    } else if (isActive && !showIconWhenActive) {
       Box(
         modifier = Modifier
           .size(4.dp)
@@ -601,29 +752,16 @@ private fun HeroAyahWordToken(
     Style4EGold.copy(alpha = 0.12f)
   }
 
-  val highlightBg by animateColorAsState(
-    targetValue = if (isHighlighted) activeBg else Color.Transparent,
-    animationSpec = tween(110),
-    label = "hero_word_bg"
-  )
-  val borderColor by animateColorAsState(
-    targetValue = if (isHighlighted) goldOutline else Color.Transparent,
-    animationSpec = tween(110),
-    label = "hero_word_outline"
-  )
-  val textColor by animateColorAsState(
-    targetValue = if (isHighlighted) noorColors.heroWordHighlightText else noorColors.fullAyahArabicText,
-    animationSpec = tween(110),
-    label = "hero_word_text"
-  )
+  val highlightBg = if (isHighlighted) activeBg else Color.Transparent
+  val textColor = if (isHighlighted) noorColors.heroWordHighlightText else noorColors.fullAyahArabicText
 
   Box(
     modifier = Modifier
       .clip(HeroWordHighlightShape)
       .background(highlightBg)
       .then(
-        if (borderColor.alpha > 0.01f) {
-          Modifier.border(1.dp, borderColor, HeroWordHighlightShape)
+        if (isHighlighted) {
+          Modifier.border(1.dp, goldOutline, HeroWordHighlightShape)
         } else {
           Modifier
         }
@@ -645,6 +783,8 @@ private fun HeroAyahWordToken(
 
 /**
  * Slim 3.dp interactive audio progress bar beneath the Ayah card header during playback.
+ * Uses a Midnight Navy (#182C4C) to Warm Gold (#B6862C) gradient fill and gold thumb
+ * matching the Ivory, Navy, and Dark themes (zero green).
  */
 @Composable
 private fun SlimAyahAudioProgressBar(
@@ -659,9 +799,15 @@ private fun SlimAyahAudioProgressBar(
   val noorColors = LocalNoorColors.current
   val clampedProgress = progress.coerceIn(0f, 1f)
 
-  val trackColor = noorColors.cardBorder.copy(alpha = if (noorColors.isDark) 0.9f else 0.75f)
-  val fillStart = noorColors.emeraldAccent
-  val fillEnd = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val trackColor = if (noorColors.isDark) {
+    AudioSeekBarNavy.copy(alpha = 0.55f)
+  } else {
+    noorColors.cardBorder.copy(alpha = 0.78f)
+  }
+  val fillStart = AudioSeekBarNavy
+  val fillEnd = AudioSeekBarGold
+  val thumbColor = AudioSeekBarGold
+  val elapsedTextColor = if (noorColors.isDark) noorColors.primaryGold else AudioSeekBarGold
 
   Column(modifier = modifier) {
     Box(
@@ -704,7 +850,11 @@ private fun SlimAyahAudioProgressBar(
         val fillWidth = (size.width * clampedProgress).coerceIn(0f, size.width)
         if (fillWidth > 0f) {
           drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(fillStart, fillEnd)),
+            brush = Brush.horizontalGradient(
+              colors = listOf(fillStart, fillEnd),
+              startX = 0f,
+              endX = fillWidth.coerceAtLeast(1f)
+            ),
             topLeft = Offset(0f, barTop),
             size = Size(fillWidth, barHeight),
             cornerRadius = cornerRadius
@@ -715,7 +865,7 @@ private fun SlimAyahAudioProgressBar(
           val thumbRadius = if (isPlaying) 4.2.dp.toPx() else 3.5.dp.toPx()
           val cx = fillWidth.coerceIn(thumbRadius, (size.width - thumbRadius).coerceAtLeast(thumbRadius))
           drawCircle(
-            color = fillEnd,
+            color = thumbColor,
             radius = thumbRadius,
             center = Offset(cx, size.height / 2f)
           )
@@ -734,7 +884,7 @@ private fun SlimAyahAudioProgressBar(
           text = QuranAudioUrls.formatDurationMs(positionMs),
           fontFamily = FontFamily.SansSerif,
           fontSize = 10.sp,
-          color = fillEnd
+          color = elapsedTextColor
         )
         Text(
           text = QuranAudioUrls.formatDurationMs(durationMs),

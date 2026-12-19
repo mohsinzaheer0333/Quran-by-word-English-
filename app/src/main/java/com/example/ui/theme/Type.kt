@@ -39,8 +39,8 @@ val NotoNaskhArabicFontFamily = FontFamily(
   Font(R.font.noto_naskh_arabic, FontWeight.Bold)
 )
 
-// Bundled Nastaliq fallback font for Urdu tiles, cascading menus, translations, Tafseer, and toasts
-// (used automatically until cached Jameel Noori Nastaleeq TTF is loaded by UrduFontManager)
+// Commercial-safe open-license Urdu font (Noto Nastaliq Urdu, SIL OFL 1.1) bundled locally
+// for header tiles, cascading menus, Urdu translations, Urdu tafsirs, and toasts
 val NotoNastaliqUrduFontFamily = FontFamily(
   Font(R.font.noto_nastaliq_urdu, FontWeight.Normal),
   Font(R.font.noto_nastaliq_urdu, FontWeight.Medium),

@@ -65,6 +65,7 @@ fun HomeScreen(
   onOpenJuz: (juzNumber: Int, ayahIndex: Int) -> Unit,
   onOpenNotes: () -> Unit,
   onOpenSettings: () -> Unit,
+  onOpenAboutSourcesLicenses: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val lastRead by viewModel.lastRead.collectAsStateWithLifecycle()
@@ -334,6 +335,7 @@ fun HomeScreen(
       onToggleWordTransliteration = { viewModel.setShowWordTransliteration(it) },
       onToggleSpeakEnglishAfterWord = { viewModel.setSpeakEnglishAfterWord(it) },
       onOpenFullSettings = onOpenSettings,
+      onOpenAboutSourcesLicenses = onOpenAboutSourcesLicenses,
       onDismiss = { showSettingsDrawer = false }
     )
   }

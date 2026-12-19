@@ -13,6 +13,7 @@ import androidx.navigation.navArgument
 import com.example.data.repository.BookmarkRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.ui.about.AboutScreen
+import com.example.ui.about.AboutSourcesLicensesScreen
 import com.example.ui.bookmarks.BookmarksScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
@@ -67,6 +68,9 @@ fun AppNavGraph(
         },
         onOpenSettings = {
           navController.navigate(Screen.Settings.route)
+        },
+        onOpenAboutSourcesLicenses = {
+          navController.navigate(Screen.AboutSourcesLicenses.route)
         }
       )
     }
@@ -160,12 +164,23 @@ fun AppNavGraph(
         },
         onOpenAbout = {
           navController.navigate(Screen.About.route)
+        },
+        onOpenAboutSourcesLicenses = {
+          navController.navigate(Screen.AboutSourcesLicenses.route)
         }
       )
     }
 
     composable(Screen.About.route) {
       AboutScreen(
+        onNavigateBack = {
+          navController.popBackStack()
+        }
+      )
+    }
+
+    composable(Screen.AboutSourcesLicenses.route) {
+      AboutSourcesLicensesScreen(
         onNavigateBack = {
           navController.popBackStack()
         }

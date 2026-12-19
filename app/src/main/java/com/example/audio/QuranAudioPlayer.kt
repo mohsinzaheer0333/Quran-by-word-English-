@@ -3,6 +3,7 @@ package com.example.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -45,10 +46,12 @@ class QuranAudioPlayer(
 ) {
   private val appContext = context.applicationContext
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  // Dedicated IO scope so stopping/releasing MediaPlayer never blocks the main UI thread
+  private val releaseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   private val _state = MutableStateFlow(
     AudioPlaybackState(
-      playbackSpeed = initialSpeed,
+      playbackSpeed = initialSpeed.coerceIn(0.75f, 1.5f),
       activeQari = initialQari
     )
   )
@@ -97,21 +100,34 @@ class QuranAudioPlayer(
     val previous = _state.value.activeQari
     if (previous.id == qari.id) return
 
-    val wasFullAyahPlaying = _state.value.mode == AudioPlaybackMode.FULL_AYAH &&
-      (_state.value.isPlaying || _state.value.isBuffering)
-    val wasFullAyahPaused = _state.value.mode == AudioPlaybackMode.FULL_AYAH &&
-      _state.value.isPaused
+    val currentState = _state.value
+    val wasFullAyahPlaying = currentState.mode == AudioPlaybackMode.FULL_AYAH &&
+      (currentState.isPlaying || currentState.isBuffering)
+    val wasFullAyahPaused = currentState.mode == AudioPlaybackMode.FULL_AYAH &&
+      currentState.isPaused
+    val wasSingleWordActive = currentState.mode == AudioPlaybackMode.SINGLE_WORD &&
+      (currentState.isPlaying || currentState.isBuffering || currentState.isSpeakingMeaning)
     val currentAyah = activeAyah
-    val currentRepeat = _state.value.repeatCount
+    val currentRepeat = currentState.repeatCount
 
     releasePreloadedPlayer()
     _state.update { it.copy(activeQari = qari) }
 
-    if (wasFullAyahPlaying && currentAyah != null) {
-      startFullAyah(currentAyah, initialSeekFraction = 0f, repeatCount = currentRepeat)
-    } else if (wasFullAyahPaused) {
-      // Release old Qari's paused MediaPlayer so tapping Resume reloads the newly selected Qari cleanly
-      releaseMediaPlayerOnly()
+    when {
+      wasFullAyahPlaying && currentAyah != null -> {
+        startFullAyah(currentAyah, initialSeekFraction = 0f, repeatCount = currentRepeat)
+      }
+      wasFullAyahPaused -> {
+        // Cancel any in-flight jobs/buffers and release old Qari's paused player cleanly
+        playbackGeneration.incrementAndGet()
+        playbackJob?.cancel()
+        pollingJob?.cancel()
+        timingFetchJob?.cancel()
+        releaseMediaPlayerOnly()
+      }
+      wasSingleWordActive -> {
+        stop()
+      }
     }
   }
 
@@ -170,8 +186,8 @@ class QuranAudioPlayer(
         onPrepared = { player ->
           if (gen != playbackGeneration.get()) return@startStreamingUrl
           isPrepared = true
-          applyPlaybackSpeed(player, _state.value.playbackSpeed)
           player.start()
+          applyPlaybackSpeed(player, _state.value.playbackSpeed)
           _state.update {
             it.copy(
               isPlaying = true,
@@ -418,13 +434,14 @@ class QuranAudioPlayer(
   }
 
   /**
-   * Updates playback speed (1.0x / 0.75x / 1.25x) and applies it immediately to the active audio stream.
+   * Updates playback speed (0.75x / 1.0x / 1.25x / 1.5x) and applies it smoothly to the active audio stream.
    */
   fun setPlaybackSpeed(speed: Float) {
-    _state.update { it.copy(playbackSpeed = speed) }
+    val clamped = speed.coerceIn(0.75f, 1.5f)
+    _state.update { it.copy(playbackSpeed = clamped) }
     val player = mediaPlayer
     if (player != null && isPrepared && _state.value.isPlaying) {
-      applyPlaybackSpeed(player, speed)
+      applyPlaybackSpeed(player, clamped)
     }
   }
 
@@ -558,8 +575,8 @@ class QuranAudioPlayer(
             }
             return@startStreamingUrl
           }
-          applyPlaybackSpeed(player, _state.value.playbackSpeed)
           player.start()
+          applyPlaybackSpeed(player, _state.value.playbackSpeed)
           val currentPos = player.currentPosition.toLong().coerceIn(0L, duration)
           val progress = (currentPos.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
           val wordPos = WordTimingCalculator.findActiveWordPositionByMs(
@@ -728,8 +745,8 @@ class QuranAudioPlayer(
           if (existingPlayer != null && isPrepared && existingPlayer === mediaPlayer) {
             try {
               existingPlayer.seekTo(0)
-              applyPlaybackSpeed(existingPlayer, _state.value.playbackSpeed)
               existingPlayer.start()
+              applyPlaybackSpeed(existingPlayer, _state.value.playbackSpeed)
               startProgressPolling(generation)
               return@launch
             } catch (_: Exception) {
@@ -757,8 +774,8 @@ class QuranAudioPlayer(
           preloadedVerseKey == nextAyah.verseKey &&
           preloadedQariId == activeQari.id
 
-        if (canUsePreloaded && readyPlayer != null) {
-          promotePreloadedPlayer(nextAyah, readyPlayer)
+        if (canUsePreloaded) {
+          promotePreloadedPlayer(nextAyah, readyPlayer!!)
         } else {
           releasePreloadedPlayer()
           startFullAyah(nextAyah, initialSeekFraction = 0f, repeatCount = 0)
@@ -809,6 +826,22 @@ class QuranAudioPlayer(
       }
     }
 
+    readyPlayer.setOnInfoListener { _, what, _ ->
+      if (gen != playbackGeneration.get()) return@setOnInfoListener false
+      when (what) {
+        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
+          if (!_state.value.isPaused) {
+            _state.update { it.copy(isBuffering = true) }
+          }
+          true
+        }
+        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
+          _state.update { it.copy(isBuffering = false) }
+          true
+        }
+        else -> false
+      }
+    }
     readyPlayer.setOnCompletionListener {
       if (gen != playbackGeneration.get()) return@setOnCompletionListener
       handleFullAyahCompleted(gen, nextAyah)
@@ -823,8 +856,8 @@ class QuranAudioPlayer(
 
     try {
       readyPlayer.seekTo(0)
-      applyPlaybackSpeed(readyPlayer, _state.value.playbackSpeed)
       readyPlayer.start()
+      applyPlaybackSpeed(readyPlayer, _state.value.playbackSpeed)
     } catch (_: Exception) {
       releaseMediaPlayerOnly()
       startFullAyah(nextAyah, initialSeekFraction = 0f, repeatCount = 0)
@@ -951,6 +984,23 @@ class QuranAudioPlayer(
         onPrepared(preparedPlayer)
       }
 
+      player.setOnInfoListener { _, what, _ ->
+        if (generation != playbackGeneration.get()) return@setOnInfoListener false
+        when (what) {
+          MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
+            if (!_state.value.isPaused) {
+              _state.update { it.copy(isBuffering = true) }
+            }
+            true
+          }
+          MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
+            _state.update { it.copy(isBuffering = false) }
+            true
+          }
+          else -> false
+        }
+      }
+
       player.setOnCompletionListener {
         if (generation != playbackGeneration.get()) return@setOnCompletionListener
         onCompleted()
@@ -984,11 +1034,18 @@ class QuranAudioPlayer(
 
   private fun applyPlaybackSpeed(player: MediaPlayer, speed: Float) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+      val clamped = speed.coerceIn(0.75f, 1.5f)
       try {
         val params = player.playbackParams
-        params.speed = speed.coerceIn(0.5f, 2.0f)
+        params.speed = clamped
+        params.pitch = 1.0f
+        params.audioFallbackMode = PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT
         player.playbackParams = params
       } catch (_: Exception) {
+        try {
+          player.playbackParams = PlaybackParams().setSpeed(clamped).setPitch(1.0f)
+        } catch (_: Exception) {
+        }
       }
     }
   }
@@ -1072,7 +1129,7 @@ class QuranAudioPlayer(
       })
 
       try {
-        tts.setSpeechRate(_state.value.playbackSpeed.coerceIn(0.75f, 1.25f))
+        tts.setSpeechRate(_state.value.playbackSpeed.coerceIn(0.75f, 1.5f))
         val queued = tts.speak(englishText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (queued != TextToSpeech.SUCCESS) {
           clearToIdle()
@@ -1123,22 +1180,30 @@ class QuranAudioPlayer(
   }
 
   private fun releasePlayerSafely(player: MediaPlayer) {
+    // Detach listeners synchronously so stale callbacks can never fire after cancellation
     try {
       player.setOnPreparedListener(null)
       player.setOnCompletionListener(null)
       player.setOnErrorListener(null)
-      if (player.isPlaying) {
-        player.stop()
+      player.setOnInfoListener(null)
+    } catch (_: Exception) {
+    }
+    // Offload blocking native MediaPlayer stop/reset/release to Dispatchers.IO for 60fps UI switching
+    releaseScope.launch {
+      try {
+        if (player.isPlaying) {
+          player.stop()
+        }
+      } catch (_: Exception) {
       }
-    } catch (_: Exception) {
-    }
-    try {
-      player.reset()
-    } catch (_: Exception) {
-    }
-    try {
-      player.release()
-    } catch (_: Exception) {
+      try {
+        player.reset()
+      } catch (_: Exception) {
+      }
+      try {
+        player.release()
+      } catch (_: Exception) {
+      }
     }
   }
 

@@ -3,6 +3,7 @@ package com.example.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ViewStream
@@ -78,6 +81,7 @@ fun SettingsScreen(
   preferencesRepository: PreferencesRepository,
   onNavigateBack: () -> Unit,
   onOpenAbout: () -> Unit,
+  onOpenAboutSourcesLicenses: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   BackHandler {
@@ -555,6 +559,51 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(noorColors.homeSubtleSurface)
+              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(12.dp))
+              .clickable(onClick = onOpenAboutSourcesLicenses)
+              .padding(horizontal = 14.dp, vertical = 14.dp)
+              .testTag("open_about_sources_licenses_button"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.weight(1f)
+            ) {
+              Icon(
+                imageVector = Icons.Default.MenuBook,
+                contentDescription = null,
+                tint = noorColors.primaryGold,
+                modifier = Modifier.size(18.dp)
+              )
+              Column {
+                Text(
+                  text = "About, Sources & Licenses",
+                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                  text = "Quran data, audio reciters, open-source fonts & privacy",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = noorColors.mutedText,
+                  fontSize = 11.sp
+                )
+              }
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+              contentDescription = "Open About, Sources & Licenses",
+              tint = noorColors.primaryGold,
+              modifier = Modifier.size(20.dp)
+            )
+          }
+
           androidx.compose.material3.OutlinedButton(
             onClick = onOpenAbout,
             modifier = Modifier.fillMaxWidth().testTag("open_about_button")

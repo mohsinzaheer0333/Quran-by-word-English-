@@ -8,14 +8,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppTheme
 import com.example.model.ThemeMode
 
@@ -515,18 +511,12 @@ fun NoorQuranTheme(
     }
   }
 
-  val context = LocalContext.current
-  val urduFontFamily by UrduFontManager.urduFontFamily.collectAsStateWithLifecycle()
-  LaunchedEffect(context) {
-    UrduFontManager.ensureLoaded(context)
-  }
-
   val colorScheme = colorSchemeForTheme(resolvedTheme)
   val extendedColors = extendedColorsForTheme(resolvedTheme)
 
   CompositionLocalProvider(
     LocalNoorColors provides extendedColors,
-    LocalUrduFontFamily provides urduFontFamily
+    LocalUrduFontFamily provides NotoNastaliqUrduFontFamily
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

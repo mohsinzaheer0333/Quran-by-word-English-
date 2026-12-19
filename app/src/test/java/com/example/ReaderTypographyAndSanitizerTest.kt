@@ -64,33 +64,64 @@ class ReaderTypographyAndSanitizerTest {
   }
 
   @Test
-  fun urduFontManager_defaultsToNotoFallback_validatesTtfAndComputes19xLineHeight() {
+  fun urduFontManager_usesBundledNotoNastaliqUrduWith21xLineHeightAndFontPadding() {
     assertEquals(
       com.example.ui.theme.NotoNastaliqUrduFontFamily,
       com.example.ui.theme.UrduFontManager.urduFontFamily.value
     )
-    assertEquals(1.9f, com.example.ui.theme.URDU_LINE_HEIGHT_MULTIPLIER, 0.001f)
-    assertEquals(30.4f, com.example.ui.theme.UrduFontManager.urduLineHeightSp(16f), 0.01f)
-    org.junit.Assert.assertTrue(
-      com.example.ui.theme.UrduFontManager.isValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00))
-    )
-    org.junit.Assert.assertTrue(
-      com.example.ui.theme.UrduFontManager.isValidFontHeader("OTTO".toByteArray())
-    )
-    org.junit.Assert.assertFalse(
-      com.example.ui.theme.UrduFontManager.isValidFontHeader("<htm".toByteArray())
-    )
+    assertEquals(2.1f, com.example.ui.theme.URDU_LINE_HEIGHT_MULTIPLIER, 0.001f)
+    assertEquals(33.6f, com.example.ui.theme.UrduFontManager.urduLineHeightSp(16f), 0.01f)
+    assertEquals(true, com.example.ui.theme.UrduPlatformTextStyle.paragraphStyle?.includeFontPadding)
     org.junit.Assert.assertTrue(
       com.example.ui.theme.UrduFontManager.containsUrduCharacters("کنز الایمان")
     )
     org.junit.Assert.assertTrue(
-      com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو تفاسیر (3)")
+      com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو تفاسیر (2)")
     )
     org.junit.Assert.assertTrue(
       com.example.ui.theme.UrduFontManager.containsUrduCharacters("اردو")
     )
     org.junit.Assert.assertFalse(
       com.example.ui.theme.UrduFontManager.containsUrduCharacters("Saheeh International")
+    )
+  }
+
+  @Test
+  fun audioSeekBarPalette_usesMidnightNavyAndWarmGoldWithZeroGreen() {
+    assertEquals(Color(0xFF182C4C), com.example.ui.theme.AudioSeekBarNavy)
+    assertEquals(Color(0xFFB6862C), com.example.ui.theme.AudioSeekBarGold)
+  }
+
+  @Test
+  fun aboutSourcesLicenses_containsExactRequiredAttributionBlocksAndRoute() {
+    assertEquals("about_sources_licenses", com.example.ui.navigation.Screen.AboutSourcesLicenses.route)
+    assertEquals("About, Sources & Licenses", com.example.ui.about.AboutSourcesLicensesContent.SCREEN_TITLE)
+
+    val blocks = com.example.ui.about.AboutSourcesLicensesContent.ATTRIBUTION_BLOCKS
+    assertEquals(4, blocks.size)
+
+    assertEquals("Quran Data & Translations", blocks[0].title)
+    assertEquals(
+      "Quranic text, translations, and tafsirs are provided by Quran Foundation (quran.com). Displayed without modification.",
+      blocks[0].body
+    )
+
+    assertEquals("Audio Recitations", blocks[1].title)
+    assertEquals(
+      "Ayah-by-ayah recitations by 12 Qura are streamed from EveryAyah.com and word-by-word pronunciation audio from QuranCDN (Quran Foundation).",
+      blocks[1].body
+    )
+
+    assertEquals("Open-Source Fonts & Public Domain Works", blocks[2].title)
+    assertEquals(
+      "Typography uses commercial-safe open-license fonts: Noto Nastaliq Urdu (SIL OFL 1.1), Noto Naskh Arabic (SIL OFL 1.1), Roboto (Apache 2.0), Merriweather (SIL OFL 1.1), and Indo-Pak script font (Quran Foundation). Any classical Public Domain texts or CC BY 4.0 works loaded via remote catalog remain attributed to their original authors.",
+      blocks[2].body
+    )
+
+    assertEquals("Privacy & Advertising Notice", blocks[3].title)
+    assertEquals(
+      "User reading history, bookmarks, and Quranic content are kept strictly separate and are never used for advertising profiling.",
+      blocks[3].body
     )
   }
 }

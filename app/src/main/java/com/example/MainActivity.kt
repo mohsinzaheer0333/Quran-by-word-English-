@@ -36,10 +36,12 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
 
     val database = AppDatabase.getDatabase(applicationContext)
+    val quranCacheDao = database.quranCacheDao()
+    com.example.ui.reader.ReaderTextRepository.initCache(applicationContext.cacheDir, quranCacheDao)
     val bookmarkRepository = BookmarkRepository(database.bookmarkDao())
     val noteRepository = NoteRepository(database.noteDao())
     val preferencesRepository = PreferencesRepository(applicationContext)
-    val quranRepository = QuranRepositoryImpl(applicationContext)
+    val quranRepository = QuranRepositoryImpl(applicationContext, quranCacheDao)
     val mushafRepository = MushafRepository(applicationContext)
 
     val homeViewModel = HomeViewModel(

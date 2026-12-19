@@ -140,3 +140,10 @@ val KiswahGoldLight = Color(0xFFF5D77F)
 val KiswahGoldDeep = Color(0xFFA3831F)
 val KiswahGoldTint = Color(0x29D4AF37)           // --gold-tint: rgba(212, 175, 55, 0.16)
 val KiswahBorderHairline = Color(0xFF382F14)     // Crisp representation of rgba(212, 175, 55, 0.22)
+
+// ============================================================================
+// Navy & Gold Audio Seek Bar (Zero Green — Matches Ivory, Navy & Dark Themes)
+// ============================================================================
+val AudioSeekBarNavy = Color(0xFF182C4C)         // Midnight Navy gradient start
+val AudioSeekBarGold = Color(0xFFB6862C)         // Warm Gold gradient end & thumb
+

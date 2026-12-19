@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +79,7 @@ fun SettingsBottomSheetDrawer(
   onToggleWordTransliteration: (Boolean) -> Unit,
   onToggleSpeakEnglishAfterWord: (Boolean) -> Unit,
   onOpenFullSettings: () -> Unit,
+  onOpenAboutSourcesLicenses: () -> Unit = {},
   onDismiss: () -> Unit
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -387,6 +389,52 @@ fun SettingsBottomSheetDrawer(
         onCheckedChange = onToggleSpeakEnglishAfterWord,
         switchTestTag = "drawer_speak_english_switch"
       )
+
+      // Direct link to About, Sources & Licenses
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clip(SettingRowCardShape)
+          .background(MaterialTheme.colorScheme.surface)
+          .border(1.dp, noorColors.cardBorder, SettingRowCardShape)
+          .clickable {
+            onDismiss()
+            onOpenAboutSourcesLicenses()
+          }
+          .padding(horizontal = 14.dp, vertical = 14.dp)
+          .testTag("drawer_about_sources_licenses_button"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.weight(1f)
+        ) {
+          Icon(
+            imageVector = Icons.Default.MenuBook,
+            contentDescription = null,
+            tint = noorColors.primaryGold,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = "About, Sources & Licenses",
+            fontFamily = OutfitFontFamily,
+            style = MaterialTheme.typography.labelLarge.copy(
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 13.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+          )
+        }
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+          contentDescription = "Open About, Sources & Licenses",
+          tint = noorColors.primaryGold,
+          modifier = Modifier.size(17.dp)
+        )
+      }
 
       // Secondary link to full App Settings & About
       Row(

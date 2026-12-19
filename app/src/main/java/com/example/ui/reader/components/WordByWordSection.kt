@@ -1,17 +1,9 @@
 package com.example.ui.reader.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,14 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -91,6 +81,9 @@ fun WordByWordSection(
           val isHighlighted = activeWordPosition == word.position
           val isCardPlaying = isHighlighted && isPlayingAudio
           val isCardSpeakingMeaning = isHighlighted && isSpeakingMeaning
+          val onCardClick = remember(word.position, onWordClick) {
+            { onWordClick(word) }
+          }
           WordCard(
             word = word,
             arabicFontSize = arabicFontSize,
@@ -101,7 +94,7 @@ fun WordByWordSection(
             isSelected = isHighlighted,
             isPlaying = isCardPlaying,
             isSpeakingMeaning = isCardSpeakingMeaning,
-            onClick = { onWordClick(word) }
+            onClick = onCardClick
           )
         }
       }
@@ -130,27 +123,14 @@ fun WordCard(
   val noorColors = LocalNoorColors.current
   val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
   val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
   val isActive = isSelected || isPlaying
 
   val activeOutlineColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
-  val cardBgColor by animateColorAsState(
-    targetValue = when {
-      isActive -> noorColors.activeWordCardBackground
-      isPressed -> noorColors.innerBoxHover
-      else -> noorColors.wordCardBackground
-    },
-    animationSpec = tween(140),
-    label = "word_card_bg_color"
-  )
-  val borderColor by animateColorAsState(
-    targetValue = if (isActive) activeOutlineColor else noorColors.cardBorder,
-    animationSpec = tween(160),
-    label = "word_card_border_color"
-  )
+  val cardBgColor = if (isActive) noorColors.activeWordCardBackground else noorColors.wordCardBackground
+  val borderColor = if (isActive) activeOutlineColor else noorColors.cardBorder
 
-  val formattedTransliteration = remember(word.transliteration) {
-    formatTransliteration(word.transliteration)
+  val formattedTransliteration = remember(word.transliteration, showTransliteration) {
+    if (showTransliteration) formatTransliteration(word.transliteration) else ""
   }
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -158,7 +138,6 @@ fun WordCard(
       modifier = modifier
         .width(IntrinsicSize.Max)
         .widthIn(min = (66f * effectiveScale).dp, max = (152f * effectiveScale).dp)
-        .graphicsLayer()
         .clip(WordCardShape)
         .background(cardBgColor)
         .border(
@@ -201,27 +180,21 @@ fun WordCard(
         Spacer(modifier = Modifier.height(2.5.dp))
 
         // Optional Word Transliteration (strictly hidden by default unless enabled in Settings)
-        AnimatedVisibility(
-          visible = showTransliteration && formattedTransliteration.isNotEmpty(),
-          enter = expandVertically() + fadeIn(),
-          exit = shrinkVertically() + fadeOut()
-        ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              text = formattedTransliteration,
-              fontFamily = FontFamily.SansSerif,
-              fontSize = (translationFontSize * 0.95f).coerceIn(8.5f, 15f).sp,
-              fontStyle = FontStyle.Italic,
-              fontWeight = FontWeight.Medium,
-              color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
-              textAlign = TextAlign.Center,
-              lineHeight = (translationFontSize * 1.25f).sp,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("word_transliteration_${word.position}")
-            )
-            Spacer(modifier = Modifier.height(1.dp))
-          }
+        if (showTransliteration && formattedTransliteration.isNotEmpty()) {
+          Text(
+            text = formattedTransliteration,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = (translationFontSize * 0.95f).coerceIn(8.5f, 15f).sp,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.Medium,
+            color = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent,
+            textAlign = TextAlign.Center,
+            lineHeight = (translationFontSize * 1.25f).sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("word_transliteration_${word.position}")
+          )
+          Spacer(modifier = Modifier.height(1.dp))
         }
 
         // English Word Meaning below (`10.5.sp * pageScale`)

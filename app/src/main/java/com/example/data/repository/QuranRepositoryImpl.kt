@@ -1,11 +1,14 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.data.local.CachedSurahVerseEntity
+import com.example.data.local.QuranCacheDao
 import com.example.model.Ayah
 import com.example.model.JuzInfo
 import com.example.model.SurahInfo
 import com.example.model.TranslationLanguage
 import com.example.model.WordTranslation
+import com.example.ui.reader.ReaderTextRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,7 +18,10 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 
-class QuranRepositoryImpl(private val context: Context) : QuranRepository {
+class QuranRepositoryImpl(
+  private val context: Context,
+  private val quranCacheDao: QuranCacheDao? = null
+) : QuranRepository {
 
   private val juzCache = ConcurrentHashMap<Int, List<Ayah>>()
   private val surahCache = ConcurrentHashMap<Int, List<Ayah>>()
@@ -89,22 +95,129 @@ class QuranRepositoryImpl(private val context: Context) : QuranRepository {
     surahCache[clamped]?.let { return it }
 
     return withContext(Dispatchers.IO) {
-      val matchingJuzNumbers = all30JuzList
-        .filter { clamped in it.startSurahNumber..it.endSurahNumber }
-        .map { it.number }
-
-      val ayahs = ArrayList<Ayah>()
-      for (juzNum in matchingJuzNumbers) {
-        val juzAyahs = juzCache[juzNum] ?: loadJuzFromAssets(juzNum).also { juzCache[juzNum] = it }
-        juzAyahs.forEach { ayah ->
-          if (ayah.surahNumber == clamped) {
-            ayahs.add(ayah)
+      // 1. Check persistent Room cache first for instant repeat opens
+      val cachedEntities = runCatching { quranCacheDao?.getSurahVerses(clamped).orEmpty() }.getOrDefault(emptyList())
+      if (cachedEntities.isNotEmpty()) {
+        val restored = cachedEntities.map { it.toAyah() }
+        surahCache[clamped] = restored
+        val oldestCachedAt = cachedEntities.minOf { it.cachedAt }
+        if (ReaderTextRepository.isCacheStale(oldestCachedAt)) {
+          preloadScope.launch {
+            runCatching {
+              val fresh = loadSurahFromAssets(clamped)
+              surahCache[clamped] = fresh
+              persistSurahVerses(fresh)
+            }
           }
         }
+        return@withContext restored
       }
-      ayahs.sortBy { it.ayahNumber }
+
+      // 2. Load from bundled Surah/Juz source and persist to Room with cachedAt timestamp
+      val ayahs = loadSurahFromAssets(clamped)
       surahCache[clamped] = ayahs
+      preloadScope.launch {
+        runCatching { persistSurahVerses(ayahs) }
+      }
       ayahs
+    }
+  }
+
+  private fun loadSurahFromAssets(clampedSurah: Int): List<Ayah> {
+    val matchingJuzNumbers = all30JuzList
+      .filter { clampedSurah in it.startSurahNumber..it.endSurahNumber }
+      .map { it.number }
+
+    val ayahs = ArrayList<Ayah>()
+    for (juzNum in matchingJuzNumbers) {
+      val juzAyahs = juzCache[juzNum] ?: loadJuzFromAssets(juzNum).also { juzCache[juzNum] = it }
+      juzAyahs.forEach { ayah ->
+        if (ayah.surahNumber == clampedSurah) {
+          ayahs.add(ayah)
+        }
+      }
+    }
+    ayahs.sortBy { it.ayahNumber }
+    return ayahs
+  }
+
+  private suspend fun persistSurahVerses(ayahs: List<Ayah>) {
+    val dao = quranCacheDao ?: return
+    if (ayahs.isEmpty()) return
+    val now = System.currentTimeMillis()
+    val entities = ayahs.map { ayah ->
+      CachedSurahVerseEntity(
+        verseKey = ayah.verseKey,
+        surahNumber = ayah.surahNumber,
+        ayahNumber = ayah.ayahNumber,
+        juzNumber = ayah.juzNumber,
+        surahNameArabic = ayah.surahNameArabic,
+        surahNameEnglish = ayah.surahNameEnglish,
+        arabicText = ayah.arabicText,
+        arabicTextIndopak = ayah.arabicTextIndopak,
+        englishTranslation = ayah.englishTranslation,
+        wordsJson = encodeWordsJson(ayah.words),
+        cachedAt = now
+      )
+    }
+    dao.insertSurahVerses(entities)
+  }
+
+  private fun CachedSurahVerseEntity.toAyah(): Ayah = Ayah(
+    surahNumber = surahNumber,
+    ayahNumber = ayahNumber,
+    surahNameArabic = surahNameArabic,
+    surahNameEnglish = surahNameEnglish,
+    juzNumber = juzNumber,
+    arabicText = arabicText,
+    englishTranslation = stripTranslationFootnotes(englishTranslation),
+    words = decodeWordsJson(wordsJson),
+    arabicTextIndopak = arabicTextIndopak
+  )
+
+  private fun encodeWordsJson(words: List<WordTranslation>): String {
+    val arr = JSONArray()
+    for (word in words) {
+      val obj = JSONObject()
+      obj.put("id", word.id)
+      obj.put("pos", word.position)
+      obj.put("ar", word.arabic)
+      obj.put("en", word.english)
+      if (!word.transliteration.isNullOrEmpty()) {
+        obj.put("tr", word.transliteration)
+      }
+      if (word.arabicIndopak != word.arabic) {
+        obj.put("ip", word.arabicIndopak)
+      }
+      arr.put(obj)
+    }
+    return arr.toString()
+  }
+
+  private fun decodeWordsJson(raw: String): List<WordTranslation> {
+    if (raw.isBlank()) return emptyList()
+    return try {
+      val arr = JSONArray(raw)
+      val words = ArrayList<WordTranslation>(arr.length())
+      for (i in 0 until arr.length()) {
+        val obj = arr.optJSONObject(i) ?: continue
+        val ar = obj.optString("ar", "")
+        val ip = obj.optString("ip", ar).ifBlank { ar }
+        val tr = if (obj.has("tr") && !obj.isNull("tr")) obj.optString("tr") else null
+        words.add(
+          WordTranslation(
+            id = obj.optInt("id", i + 1),
+            position = obj.optInt("pos", i + 1),
+            arabic = ar,
+            english = obj.optString("en", ""),
+            transliteration = tr,
+            arabicIndopak = ip
+          )
+        )
+      }
+      words
+    } catch (_: Exception) {
+      emptyList()
     }
   }
 
@@ -261,10 +374,16 @@ class QuranRepositoryImpl(private val context: Context) : QuranRepository {
     private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([.,;:!?])")
 
     fun stripTranslationFootnotes(raw: String): String {
-      if (!raw.contains('<')) return raw
+      if (!raw.contains('<') && !raw.contains('&')) return raw
       return raw
         .replace(SUP_FOOTNOTE_REGEX, "")
         .replace(HTML_TAG_REGEX, "")
+        .replace("&nbsp;", " ")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&#8217;", "'")
         .replace(MULTI_SPACE_REGEX, " ")
         .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
         .trim()

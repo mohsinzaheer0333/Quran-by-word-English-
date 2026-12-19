@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,8 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.audio.QariCatalog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.QariInfo
+import com.example.data.repository.CatalogRepository
 import com.example.ui.theme.HeroEmeraldEnd
 import com.example.ui.theme.HeroEmeraldStart
 import com.example.ui.theme.HeroGoldArabic
@@ -60,7 +60,6 @@ import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.OutfitFontFamily
 
 private val QariCardShape = RoundedCornerShape(16.dp)
-private val WordSyncBadgeShape = RoundedCornerShape(7.dp)
 private val SearchBoxShape = RoundedCornerShape(14.dp)
 
 /**
@@ -79,16 +78,16 @@ fun QariSelectorPanel(
   BackHandler(onBack = onDismiss)
 
   val noorColors = LocalNoorColors.current
+  val catalog by CatalogRepository.catalog.collectAsStateWithLifecycle()
   var query by remember { mutableStateOf("") }
 
-  val filteredQaris = remember(query) {
+  val filteredQaris = remember(query, catalog.qaris) {
     val q = query.trim().lowercase()
-    if (q.isEmpty()) QariCatalog.ALL
-    else QariCatalog.ALL.filter {
+    if (q.isEmpty()) catalog.qaris
+    else catalog.qaris.filter {
       it.name.lowercase().contains(q) ||
         it.rank.toString() == q ||
-        it.styleLabel.lowercase().contains(q) ||
-        (q.contains("sync") && it.hasWordSync)
+        it.styleLabel.lowercase().contains(q)
     }
   }
 
@@ -131,7 +130,7 @@ fun QariSelectorPanel(
           )
           Spacer(modifier = Modifier.height(2.dp))
           Text(
-            text = "Ranked 1–12 by global popularity • Word Sync supported",
+            text = "Choose your preferred Quran reciter",
             fontFamily = OutfitFontFamily,
             style = MaterialTheme.typography.bodySmall,
             color = HeroGoldArabic.copy(alpha = 0.92f),
@@ -331,49 +330,15 @@ private fun RankedQariCard(
 
       Spacer(modifier = Modifier.height(4.dp))
 
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Text(
-          text = qari.styleLabel,
-          fontFamily = OutfitFontFamily,
-          style = MaterialTheme.typography.bodySmall,
-          color = noorColors.mutedText,
-          fontSize = 11.5.sp
-        )
-
-        if (qari.hasWordSync) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-              .clip(WordSyncBadgeShape)
-              .background(noorColors.primaryGold.copy(alpha = if (noorColors.isDark) 0.16f else 0.14f))
-              .border(
-                width = 0.8.dp,
-                color = noorColors.primaryGold.copy(alpha = 0.55f),
-                shape = WordSyncBadgeShape
-              )
-              .padding(horizontal = 7.dp, vertical = 2.dp)
-              .testTag("qari_word_sync_badge_${qari.rank}")
-          ) {
-            Icon(
-              imageVector = Icons.Default.GraphicEq,
-              contentDescription = null,
-              tint = noorColors.primaryGold,
-              modifier = Modifier.size(11.dp)
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-            Text(
-              text = "Word Sync",
-              fontFamily = OutfitFontFamily,
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = if (noorColors.isDark) noorColors.lightGold else noorColors.emeraldAccent,
-              fontSize = 10.sp
-            )
-          }
-        }
-      }
+      Text(
+        text = qari.styleLabel,
+        fontFamily = OutfitFontFamily,
+        style = MaterialTheme.typography.bodySmall,
+        color = noorColors.mutedText,
+        fontSize = 11.5.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
     }
 
     Spacer(modifier = Modifier.width(8.dp))

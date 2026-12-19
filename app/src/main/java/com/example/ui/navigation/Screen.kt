@@ -7,6 +7,7 @@ sealed class Screen(val route: String) {
   object Notes : Screen("notes")
   object Settings : Screen("settings")
   object About : Screen("about")
+  object AboutSourcesLicenses : Screen("about_sources_licenses")
 
   object Reader : Screen("reader/{juzNumber}/{ayahIndex}") {
     fun createRoute(juzNumber: Int, ayahIndex: Int = 0): String =

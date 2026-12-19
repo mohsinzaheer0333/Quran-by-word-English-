@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -66,7 +68,7 @@ private val Style4EGold = Color(0xFFB6862C)
  * - Selected translator's name (`10.5.sp` gold)
  * - Language-authentic typography scaled by `pageScale`:
  *   * English (LTR): `Merriweather` (`13.5.sp * pageScale`)
- *   * Urdu (RTL): `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, `16.5.sp * pageScale`, `1.9x` line-height)
+ *   * Urdu (RTL): bundled `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, `16.5.sp * pageScale`, `2.1x` line-height)
  *   * Arabic (RTL): `Noto Naskh Arabic` (`16.5.sp * pageScale`, line-height `1.85`)
  */
 @Composable
@@ -77,12 +79,16 @@ fun TranslationSection(
   language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   isUsingFallbackEnglish: Boolean = false,
   isLoading: Boolean = false,
+  offlineErrorMessage: String? = null,
+  onRetryTranslation: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
-  val cleanTranslation = QuranRepositoryImpl.stripTranslationFootnotes(translation)
+  val cleanTranslation = androidx.compose.runtime.remember(translation) {
+    if (!translation.contains('<')) translation else QuranRepositoryImpl.stripTranslationFootnotes(translation)
+  }
 
   val effectiveLanguage = if (isUsingFallbackEnglish) ReaderTextLanguage.ENGLISH else language
   val isRtl = effectiveLanguage.isRtl
@@ -162,6 +168,16 @@ fun TranslationSection(
 
       Spacer(modifier = Modifier.height(4.dp))
 
+      if (!offlineErrorMessage.isNullOrBlank() && !isLoading) {
+        OfflineRetryNotice(
+          message = offlineErrorMessage,
+          language = language,
+          onRetry = onRetryTranslation,
+          testTag = "translation_offline_retry_button"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+      }
+
       CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
       ) {
@@ -185,7 +201,7 @@ fun TranslationSection(
  * Expandable Per-Ayah Tafseer Drawer at the bottom of the Ayah card:
  * - Smoothly expands a dashed-border section showing Tafsir title & author (`11.5.sp`) + `Close ✕`
  * - Renders Tafsir text inside a subtle rounded box in `Merriweather` (English LTR),
- *   `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, Urdu RTL, `1.9x` line-height),
+ *   bundled `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, Urdu RTL, `2.1x` line-height),
  *   or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
  */
 @Composable
@@ -198,6 +214,7 @@ fun TafseerSection(
   pageScale: Float = 1.0f,
   language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   onClose: () -> Unit,
+  onRetry: (() -> Unit)? = null,
   verseTag: String = "",
   modifier: Modifier = Modifier
 ) {
@@ -357,30 +374,117 @@ fun TafseerSection(
                 )
               }
             }
-          } else {
-            val bodyText = if (hasContent) {
-              tafseerText!!
-            } else {
-              "Commentary for this verse is unavailable offline. Connect to load $bookName."
-            }
-
+          } else if (hasContent) {
             CompositionLocalProvider(
               LocalLayoutDirection provides if (renderRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
               Text(
-                text = bodyText,
+                text = tafseerText!!,
                 fontFamily = bodyFont,
                 fontSize = bodySizeSp.sp,
                 fontWeight = FontWeight.Normal,
                 lineHeight = bodyLineHeightSp.sp,
-                color = if (hasContent) MaterialTheme.colorScheme.onSurface else noorColors.mutedText,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = if (renderRtl) TextAlign.Right else TextAlign.Left,
                 style = if (isBodyUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
                 modifier = Modifier.fillMaxWidth()
               )
             }
+          } else {
+            val politeMessage = when (language) {
+              ReaderTextLanguage.URDU -> "آپ آف لائن ہیں اور یہ تفسیر محفوظ نہیں ہے۔ $bookName لوڈ کرنے کے لیے انٹرنیٹ سے منسلک ہو کر دوبارہ کوشش کریں۔"
+              ReaderTextLanguage.ARABIC -> "أنت غير متصل بالإنترنت وهذا التفسير غير محفوظ بعد. يرجى الاتصال لإعادة تحميل $bookName."
+              ReaderTextLanguage.ENGLISH -> "You're offline and this commentary isn't cached yet. Please connect to load $bookName."
+            }
+            OfflineRetryNotice(
+              message = politeMessage,
+              language = language,
+              onRetry = onRetry,
+              testTag = "tafseer_retry_button_$verseTag"
+            )
           }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun OfflineRetryNotice(
+  message: String,
+  language: ReaderTextLanguage,
+  onRetry: (() -> Unit)?,
+  testTag: String
+) {
+  val noorColors = LocalNoorColors.current
+  val urduFontFamily = LocalUrduFontFamily.current
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val isUrdu = language == ReaderTextLanguage.URDU
+  val isRtl = language.isRtl
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(TafseerInnerBoxShape)
+      .background(noorColors.homeSubtleSurface)
+      .border(1.dp, goldColor.copy(alpha = 0.35f), TafseerInnerBoxShape)
+      .padding(horizontal = 9.dp, vertical = 7.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    CompositionLocalProvider(
+      LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+      val msgSize = if (isUrdu) 13f else 11.5f
+      val msgLineHeight = when (language) {
+        ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(msgSize)
+        ReaderTextLanguage.ARABIC -> msgSize * 1.6f
+        ReaderTextLanguage.ENGLISH -> 16f
+      }
+      Text(
+        text = message,
+        fontFamily = when (language) {
+          ReaderTextLanguage.URDU -> urduFontFamily
+          ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+          ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+        },
+        fontSize = msgSize.sp,
+        lineHeight = msgLineHeight.sp,
+        color = noorColors.mutedText,
+        textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
+        style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+        modifier = Modifier.weight(1f)
+      )
+    }
+
+    if (onRetry != null) {
+      Row(
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .height(26.dp)
+          .clip(ClosePillShape)
+          .background(goldColor.copy(alpha = if (noorColors.isDark) 0.20f else 0.12f))
+          .border(1.dp, goldColor.copy(alpha = 0.65f), ClosePillShape)
+          .clickable(onClick = onRetry)
+          .padding(horizontal = 8.dp)
+          .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.Refresh,
+          contentDescription = "Retry",
+          tint = goldColor,
+          modifier = Modifier.size(12.dp)
+        )
+        Text(
+          text = "Retry",
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = if (noorColors.isDark) noorColors.lightGold else Color(0xFF7A5410),
+          maxLines = 1
+        )
       }
     }
   }

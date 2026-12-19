@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.repository.CatalogRepository
+import com.example.data.repository.CatalogSnapshot
 import com.example.ui.reader.QariDropdownEntry
 import com.example.ui.reader.ReaderTextCatalog
 import com.example.ui.reader.ReaderTextLanguage
@@ -79,7 +81,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val FlyoutShape = RoundedCornerShape(6.dp)
-private val SourceBadgeShape = RoundedCornerShape(3.dp)
 private val Style4EGold = Color(0xFFB6862C)
 private val Style4EGoldInkLight = Color(0xFF7A5410)
 private val FlyoutHeaderWarmLight = Color(0xFFFAF9F5)
@@ -235,9 +236,9 @@ fun ReaderZoomPopoverDialog(
 }
 
 /**
- * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Tafseer** (20 Ahle Sunnat Books):
- * - `fly1` (`102.dp` width): Arabic (11), English (6), اردو (3) with `2.5.dp` left gold bar & `▸`
- * - `fly2` (`176.dp–228.dp` width): scrollable book list with title, author, gold `fb-src` badge & gold `✓`
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Tafseer** (11 Ahle Sunnat Books):
+ * - `fly1` (`102.dp` width): Arabic (7), English (2), اردو (2) with `2.5.dp` left gold bar & `▸`
+ * - `fly2` (`176.dp–228.dp` width): scrollable book list with clean book & author names and gold `✓`
  */
 @Composable
 fun TafseerCascadingFlyoutOverlay(
@@ -245,7 +246,8 @@ fun TafseerCascadingFlyoutOverlay(
   anchorTopPadding: Dp,
   selectedBook: TafsirBook,
   onSelectBook: (TafsirBook) -> Unit,
-  onDismiss: () -> Unit
+  onDismiss: () -> Unit,
+  catalog: CatalogSnapshot = CatalogRepository.BUILT_IN_SNAPSHOT
 ) {
   if (visible) {
     BackHandler(onBack = onDismiss)
@@ -297,18 +299,18 @@ fun TafseerCascadingFlyoutOverlay(
         Fly1LanguagePanel(
           headerText = "Tafseer",
           activeLanguage = activeLang,
-          countForLanguage = { lang -> ReaderTextCatalog.tafsirsForLanguage(lang).size },
+          countForLanguage = { lang -> catalog.tafsirsForLanguage(lang).size },
           maxHeight = maxFlyoutHeight,
           onSelectLanguage = { activeLang = it },
           testTagPrefix = "tafseer"
         )
 
         // Step 2: `fly2` Book List (`176.dp–228.dp` width)
-        val books = remember(activeLang) { ReaderTextCatalog.tafsirsForLanguage(activeLang) }
+        val books = remember(activeLang, catalog) { catalog.tafsirsForLanguage(activeLang) }
         FlyoutPopupContainer(
           width = fly2Width,
           maxHeight = maxFlyoutHeight,
-          headerText = ReaderTextCatalog.tafsirFly2Header(activeLang),
+          headerText = catalog.tafsirFly2Header(activeLang),
           headerIsRtl = activeLang.isRtl,
           headerLanguage = activeLang,
           testTag = "tafseer_fly2_panel"
@@ -317,7 +319,6 @@ fun TafseerCascadingFlyoutOverlay(
             Fly2BookRow(
               title = book.name,
               author = book.author,
-              sourceBadge = book.sourceBadge,
               language = book.language,
               isSelected = book.id == selectedBook.id,
               showBottomDivider = idx < books.lastIndex,
@@ -335,9 +336,9 @@ fun TafseerCascadingFlyoutOverlay(
 }
 
 /**
- * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Translation** (25 Ahle Sunnat Books):
- * - `fly1` (`102.dp` width): Arabic (4), English (13), اردو (8) with `2.5.dp` left gold bar & `▸`
- * - `fly2` (`176.dp–228.dp` width): scrollable book list with title, author, gold `fb-src` badge & gold `✓`
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Translation** (13 Ahle Sunnat Books):
+ * - `fly1` (`102.dp` width): Arabic (1), English (7), اردو (5) with `2.5.dp` left gold bar & `▸`
+ * - `fly2` (`176.dp–228.dp` width): scrollable book list with clean book & author names and gold `✓`
  */
 @Composable
 fun TranslationCascadingFlyoutOverlay(
@@ -345,7 +346,8 @@ fun TranslationCascadingFlyoutOverlay(
   anchorTopPadding: Dp,
   selectedBook: TranslationBook,
   onSelectBook: (TranslationBook) -> Unit,
-  onDismiss: () -> Unit
+  onDismiss: () -> Unit,
+  catalog: CatalogSnapshot = CatalogRepository.BUILT_IN_SNAPSHOT
 ) {
   if (visible) {
     BackHandler(onBack = onDismiss)
@@ -399,18 +401,18 @@ fun TranslationCascadingFlyoutOverlay(
         Fly1LanguagePanel(
           headerText = "Translation",
           activeLanguage = activeLang,
-          countForLanguage = { lang -> ReaderTextCatalog.translationsForLanguage(lang).size },
+          countForLanguage = { lang -> catalog.translationsForLanguage(lang).size },
           maxHeight = maxFlyoutHeight,
           onSelectLanguage = { activeLang = it },
           testTagPrefix = "translation"
         )
 
         // Step 2: `fly2` Book List (`176.dp–228.dp` width)
-        val books = remember(activeLang) { ReaderTextCatalog.translationsForLanguage(activeLang) }
+        val books = remember(activeLang, catalog) { catalog.translationsForLanguage(activeLang) }
         FlyoutPopupContainer(
           width = fly2Width,
           maxHeight = maxFlyoutHeight,
-          headerText = ReaderTextCatalog.translationFly2Header(activeLang),
+          headerText = catalog.translationFly2Header(activeLang),
           headerIsRtl = activeLang.isRtl,
           headerLanguage = activeLang,
           testTag = "translation_fly2_panel"
@@ -419,7 +421,6 @@ fun TranslationCascadingFlyoutOverlay(
             Fly2BookRow(
               title = book.name,
               author = book.author,
-              sourceBadge = book.sourceBadge,
               language = book.language,
               isSelected = book.id == selectedBook.id,
               showBottomDivider = idx < books.lastIndex,
@@ -437,7 +438,8 @@ fun TranslationCascadingFlyoutOverlay(
 }
 
 /**
- * Anchored Qari Dropdown (`Select Qari`, width `202.dp`) containing the 6 curated reciters.
+ * Anchored Qari Dropdown (`Select Qari`, width `212.dp`) containing all 12 curated reciters
+ * with clean Qari name and recitation style only.
  */
 @Composable
 fun QariDropdownFlyoutOverlay(
@@ -445,11 +447,14 @@ fun QariDropdownFlyoutOverlay(
   anchorTopPadding: Dp,
   selectedQariId: String,
   onSelectQariEntry: (QariDropdownEntry) -> Unit,
-  onDismiss: () -> Unit
+  onDismiss: () -> Unit,
+  catalog: CatalogSnapshot = CatalogRepository.BUILT_IN_SNAPSHOT
 ) {
   if (visible) {
     BackHandler(onBack = onDismiss)
   }
+
+  val entries = remember(catalog) { ReaderTextCatalog.qariDropdownEntries(catalog.qaris) }
 
   AnimatedVisibility(
     visible = visible,
@@ -489,7 +494,7 @@ fun QariDropdownFlyoutOverlay(
           )
       ) {
         FlyoutPopupContainer(
-          width = 202.dp,
+          width = 212.dp,
           maxHeight = maxFlyoutHeight,
           headerText = "Select Qari",
           headerIsRtl = false,
@@ -499,7 +504,7 @@ fun QariDropdownFlyoutOverlay(
           val noorColors = LocalNoorColors.current
           val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
 
-          ReaderTextCatalog.QARI_DROPDOWN_ENTRIES.forEachIndexed { idx, entry ->
+          entries.forEachIndexed { idx, entry ->
             val isSelected = entry.qariId == selectedQariId
             val rowBg = if (isSelected) {
               if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
@@ -556,7 +561,7 @@ fun QariDropdownFlyoutOverlay(
                 }
               }
 
-              if (idx < ReaderTextCatalog.QARI_DROPDOWN_ENTRIES.lastIndex) {
+              if (idx < entries.lastIndex) {
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -611,7 +616,7 @@ private fun Fly1LanguagePanel(
           modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .heightIn(min = if (isUrdu) 34.dp else 32.dp)
+            .heightIn(min = if (isUrdu) 38.dp else 32.dp)
             .background(rowBg)
             .clickable { onSelectLanguage(lang) }
             .testTag("${testTagPrefix}_lang_${lang.badge.lowercase()}"),
@@ -783,16 +788,15 @@ private fun FlyoutPopupContainer(
 
 /**
  * Step 2 Book List row (`7.dp x 10.dp` padding, `1.dp` divider):
- * - Urdu: RTL, `Jameel Noori Nastaleeq` (`LocalUrduFontFamily`, `Noto Nastaliq Urdu` fallback, `16.sp` title, `12.5.sp` author, `1.9x` line-height)
+ * - Urdu: RTL, bundled `Noto Nastaliq Urdu` (`LocalUrduFontFamily`, `16.sp` title, `12.5.sp` author, `2.1x` line-height)
  * - Arabic: RTL, `Noto Naskh Arabic` (`13.5.sp` title, `11.sp` author)
  * - English: LTR, Roboto (`12.sp` title, `10.5.sp` author)
- * - Gold API source pill badge (`fb-src`, `9.sp`, `3.dp` radius) + gold checkmark `✓` on selected book
+ * - Clean book & author names only, with gold checkmark `✓` on selected book
  */
 @Composable
 private fun Fly2BookRow(
   title: String,
   author: String,
-  sourceBadge: String,
   language: ReaderTextLanguage,
   isSelected: Boolean,
   showBottomDivider: Boolean,
@@ -888,27 +892,6 @@ private fun Fly2BookRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
-          )
-        }
-
-        Spacer(modifier = Modifier.height(3.dp))
-
-        // Gold API source pill badge (`fb-src`, `9.sp`, `3.dp` radius)
-        Box(
-          modifier = Modifier
-            .clip(SourceBadgeShape)
-            .background(goldColor.copy(alpha = if (noorColors.isDark) 0.16f else 0.11f))
-            .border(0.75.dp, goldColor.copy(alpha = 0.45f), SourceBadgeShape)
-            .padding(horizontal = 4.5.dp, vertical = 1.dp)
-        ) {
-          Text(
-            text = sourceBadge,
-            fontFamily = FontFamily.SansSerif,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
           )
         }
       }

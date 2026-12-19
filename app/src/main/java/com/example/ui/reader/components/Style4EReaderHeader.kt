@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -98,8 +97,8 @@ private val LightSpeedEnd = Color(0xFFF5E8CA)
  *     `10.5.sp` muted Ayah count (`4.dp` start margin; hidden when Auto-Scroll expands)
  *   * Right (`r1-r`, gap `4.dp`): `24.dp` `Aa` zoom trigger, `24.dp` `Auto-Scroll` trigger/inline capsule,
  *     `24.dp` 6-Theme Crescent Moon & Star switcher (hides label when Auto-Scroll expands)
- * - Row 2 (`s4e-row`): Exact 4-column satin tiles (`1.05f | 1.15f | 0.94f | 52.dp`, or `1f | 1.08f | 0.92f | 46.dp` on `< 375.dp`)
- *   * Tile 1 (`Tafseer`), Tile 2 (`Translation`), Tile 3 (`Qari`), Tile 4 (`Spd`)
+ * - Row 2 (`s4e-row`): 3 balanced Style 4E satin boxes (`minHeight = 44.dp`):
+ *   * Box 1 (`Tafseer`), Box 2 (`Translation`), Box 3 (Unified `Qari | Speed` split by thin vertical divider)
  */
 @Composable
 fun Style4EReaderStickyHeader(
@@ -272,24 +271,24 @@ fun Style4EReaderStickyHeader(
         }
       }
 
-      // HEADER ROW 2 (`s4e-row` — EXACT 4-COLUMN SATIN TILES)
+      // HEADER ROW 2 (`s4e-row` — 3 BALANCED STYLE 4E SATIN BOXES)
       BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isNarrow = maxWidth < 375.dp
-        val gap = if (isNarrow) 3.5.dp else 4.dp
-        val tafWeight = if (isNarrow) 1.0f else 1.05f
-        val trWeight = if (isNarrow) 1.08f else 1.15f
-        val qariWeight = if (isNarrow) 0.92f else 0.94f
-        val speedWidth = if (isNarrow) 46.dp else 52.dp
+        val gap = if (isNarrow) 4.dp else 5.dp
+        val tafWeight = 1.0f
+        val trWeight = 1.04f
+        val qariSpeedWeight = if (isNarrow) 1.38f else 1.34f
 
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .heightIn(min = 44.dp)
             .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
           horizontalArrangement = Arrangement.spacedBy(gap),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          // Tile 1 (`Tafseer`)
+          // Box 1 (`Tafseer`)
           Style4ESatinTile(
             label = "Tafseer",
             value = tafseerValue,
@@ -301,10 +300,11 @@ fun Style4EReaderStickyHeader(
             modifier = Modifier
               .weight(tafWeight)
               .fillMaxHeight()
+              .heightIn(min = 44.dp)
               .testTag("reader_tafseer_pill")
           )
 
-          // Tile 2 (`Translation`)
+          // Box 2 (`Translation`)
           Style4ESatinTile(
             label = "Translation",
             value = translationValue,
@@ -316,32 +316,22 @@ fun Style4EReaderStickyHeader(
             modifier = Modifier
               .weight(trWeight)
               .fillMaxHeight()
+              .heightIn(min = 44.dp)
               .testTag("reader_translation_pill")
           )
 
-          // Tile 3 (`Qari`)
-          Style4ESatinTile(
-            label = "Qari",
-            value = qariValue,
-            icon = Icons.Default.Mic,
-            valueLanguage = ReaderTextLanguage.ENGLISH,
-            isOpen = isQariMenuOpen,
-            isNarrow = isNarrow,
-            onClick = onOpenQariSelector,
-            modifier = Modifier
-              .weight(qariWeight)
-              .fillMaxHeight()
-              .testTag("qari_selector_pill")
-          )
-
-          // Tile 4 (`Spd` — Fixed 52.dp / 46.dp)
-          Style4ESpeedTile(
+          // Box 3 (Unified `Qari | Speed` satin box with subtle vertical divider)
+          Style4EUnifiedQariSpeedBox(
+            qariValue = qariValue,
+            isQariOpen = isQariMenuOpen,
             speedLabel = QuranAudioUrls.formatSpeed(playbackSpeed),
-            onClick = onCyclePlaybackSpeed,
+            isNarrow = isNarrow,
+            onOpenQari = onOpenQariSelector,
+            onCycleSpeed = onCyclePlaybackSpeed,
             modifier = Modifier
-              .width(speedWidth)
+              .weight(qariSpeedWeight)
               .fillMaxHeight()
-              .testTag("dock_speed_pill")
+              .heightIn(min = 44.dp)
           )
         }
       }
@@ -596,11 +586,11 @@ private fun Style4ESatinTile(
       .clickable(onClick = onClick)
       .padding(
         top = 4.dp,
-        start = if (isNarrow) 5.dp else 6.5.dp,
-        end = if (isNarrow) 5.dp else 6.5.dp,
-        bottom = 4.dp
+        start = if (isNarrow) 5.5.dp else 7.dp,
+        end = if (isNarrow) 5.5.dp else 7.dp,
+        bottom = 5.dp
       ),
-    verticalArrangement = Arrangement.spacedBy(2.dp)
+    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
   ) {
     // Top micro-label (`s4e-k`): `8.5.dp` gold icon + `3.dp` gap + `8.sp` Medium muted
     Row(
@@ -630,7 +620,7 @@ private fun Style4ESatinTile(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = if (isUrdu) 26.dp else 15.dp),
+        .heightIn(min = if (isUrdu) 28.dp else 15.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -663,86 +653,193 @@ private fun Style4ESatinTile(
 }
 
 /**
- * Style 4E Fixed Speed Tile (`Spd` — `52.dp` normal / `46.dp` narrow):
- * - Centered alignment, `4.dp x 3.dp` padding, warm gold satin gradient, gold border & `1.5.dp` bottom bevel
- * - `8.5.dp` speedometer icon + `Spd` in gold, speed value (`0.75x`, `1.0x`, `1.25x`, `1.5x`) in accent color
+ * Unified Style 4E `Qari | Speed` Satin Box (`minHeight = 44.dp`):
+ * - Single satin container split by a thin subtle vertical divider (`|`)
+ * - Left side: mic icon + `Qari` micro-label + selected Qari short name
+ * - Right side inside the SAME box: subtle gold-tinted `Spd` / `1.0x` tap button (`0.75x`, `1.0x`, `1.25x`, `1.5x`)
+ *   vertically centered inside `minHeight = 44.dp` so `1.0x` never clips on any screen size.
  */
 @Composable
-private fun Style4ESpeedTile(
+private fun Style4EUnifiedQariSpeedBox(
+  qariValue: String,
+  isQariOpen: Boolean,
   speedLabel: String,
-  onClick: () -> Unit,
+  isNarrow: Boolean,
+  onOpenQari: () -> Unit,
+  onCycleSpeed: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val noorColors = LocalNoorColors.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val valueAccent = if (noorColors.isDark) noorColors.lightGold else noorColors.emeraldAccent
 
-  val bgBrush = if (noorColors.isDark) {
-    Brush.verticalGradient(
+  val bgBrush = when {
+    noorColors.isDark && isQariOpen -> Brush.verticalGradient(
       listOf(
         noorColors.primaryGold.copy(alpha = 0.22f),
         noorColors.primaryGold.copy(alpha = 0.09f)
+      )
+    )
+    noorColors.isDark -> Brush.verticalGradient(
+      listOf(
+        noorColors.homeSubtleSurface,
+        MaterialTheme.colorScheme.surface
+      )
+    )
+    isQariOpen -> Brush.verticalGradient(listOf(LightSatinOpenStart, LightSatinOpenEnd))
+    else -> Brush.verticalGradient(listOf(LightSatinStart, LightSatinEnd))
+  }
+
+  val speedTintBrush = if (noorColors.isDark) {
+    Brush.verticalGradient(
+      listOf(
+        noorColors.primaryGold.copy(alpha = 0.16f),
+        noorColors.primaryGold.copy(alpha = 0.07f)
       )
     )
   } else {
     Brush.verticalGradient(listOf(LightSpeedStart, LightSpeedEnd))
   }
 
-  val borderColor = goldColor.copy(alpha = if (noorColors.isDark) 0.55f else 0.62f)
-  val bevelColor = goldColor.copy(alpha = if (noorColors.isDark) 0.72f else 0.78f)
+  val borderColor = if (isQariOpen) goldColor else noorColors.cardBorder
+  val bottomBevelColor = when {
+    isQariOpen -> goldColor
+    noorColors.isDark -> Color(0xFF060A0F).copy(alpha = 0.85f)
+    else -> LightSatinBevel
+  }
+  val dividerColor = if (isQariOpen) {
+    goldColor.copy(alpha = 0.45f)
+  } else {
+    goldColor.copy(alpha = if (noorColors.isDark) 0.28f else 0.30f)
+  }
 
-  Column(
+  Row(
     modifier = modifier
+      .heightIn(min = 44.dp)
       .clip(SatinTileShape)
       .background(bgBrush)
       .drawWithContent {
         drawContent()
         val bevelH = 1.5.dp.toPx()
         drawRect(
-          color = bevelColor,
+          color = bottomBevelColor,
           topLeft = Offset(0f, size.height - bevelH),
           size = Size(size.width, bevelH)
         )
       }
-      .border(1.dp, borderColor, SatinTileShape)
-      .clickable(onClick = onClick)
-      .padding(vertical = 4.dp, horizontal = 3.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(2.dp)
+      .border(1.dp, borderColor, SatinTileShape),
+    verticalAlignment = Alignment.CenterVertically
   ) {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+    // Left side: Qari selector (`mic` icon + `Qari` + selected Qari name)
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxHeight()
+        .heightIn(min = 44.dp)
+        .clickable(onClick = onOpenQari)
+        .padding(
+          top = 4.dp,
+          start = if (isNarrow) 5.5.dp else 7.dp,
+          end = if (isNarrow) 4.dp else 5.5.dp,
+          bottom = 5.dp
+        )
+        .testTag("qari_selector_pill"),
+      verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-      Icon(
-        imageVector = Icons.Default.Speed,
-        contentDescription = null,
-        tint = goldColor,
-        modifier = Modifier.size(8.5.dp)
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.Mic,
+          contentDescription = null,
+          tint = goldColor,
+          modifier = Modifier.size(8.5.dp)
+        )
+        Text(
+          text = "Qari",
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 8.sp,
+          fontWeight = FontWeight.Medium,
+          letterSpacing = 0.2.sp,
+          lineHeight = 9.5.sp,
+          color = noorColors.mutedText,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(
+          text = qariValue,
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 11.sp,
+          lineHeight = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 2.dp)
+        )
+        RightTriangleArrow(
+          color = if (isQariOpen) goldColor else noorColors.mutedText,
+          modifier = Modifier.size(5.5.dp)
+        )
+      }
+    }
+
+    // Thin subtle vertical divider (`|`)
+    Box(
+      modifier = Modifier
+        .width(1.dp)
+        .fillMaxHeight()
+        .padding(vertical = 6.dp)
+        .background(dividerColor)
+    )
+
+    // Right side inside the SAME box: subtle gold-tinted `Spd` / `1.0x` tap button
+    Column(
+      modifier = Modifier
+        .width(if (isNarrow) 42.dp else 46.dp)
+        .fillMaxHeight()
+        .heightIn(min = 44.dp)
+        .background(speedTintBrush)
+        .clickable(onClick = onCycleSpeed)
+        .padding(horizontal = 3.dp, vertical = 4.dp)
+        .testTag("dock_speed_pill"),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center
+    ) {
       Text(
         text = "Spd",
         fontFamily = FontFamily.SansSerif,
         fontSize = 8.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.2.sp,
-        lineHeight = 9.5.sp,
+        lineHeight = 10.sp,
         color = goldColor,
-        maxLines = 1
+        maxLines = 1,
+        softWrap = false
       )
-    }
-
-    Box(
-      modifier = Modifier.height(15.dp),
-      contentAlignment = Alignment.Center
-    ) {
+      Spacer(modifier = Modifier.height(1.5.dp))
       Text(
         text = speedLabel,
         fontFamily = FontFamily.SansSerif,
         fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
         color = valueAccent,
-        maxLines = 1
+        maxLines = 1,
+        softWrap = false,
+        textAlign = TextAlign.Center
       )
     }
   }
@@ -768,8 +865,8 @@ private fun RightTriangleArrow(
  * Floating Bottom Pill Toast (`mini-toast`):
  * - `bottom = 18.dp + safe inset`, `6.dp x 13.dp` padding, `999.dp` radius
  * - Accent fill with `1.dp` gold border, `11.sp` Medium text
- * - Automatically renders Urdu toasts in Jameel Noori Nastaleeq (`LocalUrduFontFamily`), RTL,
- *   and `1.9x` line-height so Urdu dots/nuqtay never clip.
+ * - Automatically renders Urdu toasts in bundled Noto Nastaliq Urdu (`LocalUrduFontFamily`), RTL,
+ *   and `2.1x` line-height with `includeFontPadding = true` so Urdu dots/nuqtay never clip.
  */
 @Composable
 fun Style4EMiniToast(

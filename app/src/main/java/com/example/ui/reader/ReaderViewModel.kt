@@ -11,6 +11,7 @@ import com.example.audio.QuranAudioPlayer
 import com.example.audio.QuranAudioUrls
 import com.example.data.local.BookmarkEntity
 import com.example.data.repository.BookmarkRepository
+import com.example.data.repository.CatalogRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.data.repository.QuranRepository
 import com.example.model.Ayah
@@ -58,8 +59,11 @@ data class ReaderUiState(
   val expandedTafsirVerseKeys: Set<String> = emptySet(),
   val translationOverrides: Map<String, String> = emptyMap(),
   val isLoadingTranslation: Boolean = false,
+  val translationErrorMessage: String? = null,
   val tafsirOverrides: Map<String, String> = emptyMap(),
   val isLoadingTafsir: Boolean = false,
+  val loadingTafsirVerseKeys: Set<String> = emptySet(),
+  val tafsirErrorVerseKeys: Set<String> = emptySet(),
   val currentAyahIndex: Int = 0,
   val isLoading: Boolean = true
 )
@@ -133,8 +137,12 @@ class ReaderViewModel(
     }
 
     viewModelScope.launch {
-      preferencesRepository.selectedQariId.collect { qariId ->
-        val qari = QariCatalog.byId(qariId)
+      combine(
+        preferencesRepository.selectedQariId,
+        CatalogRepository.catalog
+      ) { qariId, snapshot ->
+        snapshot.qariById(qariId)
+      }.collect { qari ->
         _uiState.update { it.copy(activeQari = qari) }
         audioPlayer?.setQari(qari)
         if (audioPlayer == null) {
@@ -150,8 +158,12 @@ class ReaderViewModel(
     }
 
     viewModelScope.launch {
-      preferencesRepository.selectedTranslationBookId.collect { bookId ->
-        val book = ReaderTextCatalog.translationById(bookId)
+      combine(
+        preferencesRepository.selectedTranslationBookId,
+        CatalogRepository.catalog
+      ) { bookId, snapshot ->
+        snapshot.translationById(bookId)
+      }.collect { book ->
         _uiState.update { it.copy(selectedTranslationBook = book) }
         refreshTranslationOverrides(book, _uiState.value.ayahs)
       }
@@ -160,13 +172,15 @@ class ReaderViewModel(
     viewModelScope.launch {
       combine(
         preferencesRepository.selectedTafsirBookId,
-        preferencesRepository.isTafsirVisible
-      ) { bookId, visible ->
-        ReaderTextCatalog.tafsirById(bookId) to visible
+        preferencesRepository.isTafsirVisible,
+        CatalogRepository.catalog
+      ) { bookId, visible, snapshot ->
+        snapshot.tafsirById(bookId) to visible
       }.collect { (book, visible) ->
         _uiState.update { it.copy(selectedTafsirBook = book, isTafsirVisible = visible) }
-        if (visible) {
-          refreshTafsirOverrides(book, _uiState.value.ayahs)
+        val expanded = _uiState.value.expandedTafsirVerseKeys
+        if (expanded.isNotEmpty()) {
+          fetchExpandedTafsirsByAyah(book, expanded.toList())
         }
       }
     }
@@ -301,14 +315,30 @@ class ReaderViewModel(
 
   fun selectTranslationBook(book: TranslationBook) {
     preferencesRepository.setSelectedTranslationBookId(book.id)
-    _uiState.update { it.copy(selectedTranslationBook = book) }
+    _uiState.update { it.copy(selectedTranslationBook = book, translationErrorMessage = null) }
     refreshTranslationOverrides(book, _uiState.value.ayahs)
+  }
+
+  fun retryTranslationLoad() {
+    val state = _uiState.value
+    _uiState.update { it.copy(translationErrorMessage = null) }
+    refreshTranslationOverrides(state.selectedTranslationBook, state.ayahs)
   }
 
   fun selectTafsirBook(book: TafsirBook) {
     preferencesRepository.setSelectedTafsirBookId(book.id)
-    _uiState.update { it.copy(selectedTafsirBook = book) }
-    refreshTafsirOverrides(book, _uiState.value.ayahs)
+    _uiState.update {
+      it.copy(
+        selectedTafsirBook = book,
+        tafsirOverrides = emptyMap(),
+        loadingTafsirVerseKeys = emptySet(),
+        tafsirErrorVerseKeys = emptySet()
+      )
+    }
+    val expandedKeys = _uiState.value.expandedTafsirVerseKeys.toList()
+    if (expandedKeys.isNotEmpty()) {
+      fetchExpandedTafsirsByAyah(book, expandedKeys)
+    }
   }
 
   fun setTafsirVisible(visible: Boolean) {
@@ -316,69 +346,297 @@ class ReaderViewModel(
     _uiState.update { current ->
       current.copy(
         isTafsirVisible = visible,
-        expandedTafsirVerseKeys = if (visible) current.ayahs.map { it.verseKey }.toSet() else emptySet()
+        expandedTafsirVerseKeys = if (visible) current.expandedTafsirVerseKeys else emptySet()
       )
-    }
-    if (visible) {
-      refreshTafsirOverrides(_uiState.value.selectedTafsirBook, _uiState.value.ayahs)
     }
   }
 
+  /**
+   * Strictly lazy-loads Tafsir on demand only when the user taps "Tafseer" for a specific Ayah.
+   * Serves cached text at 0ms when already in memory, and refreshes silently if older than 7 days.
+   */
   fun toggleAyahTafsir(verseKey: String) {
-    var shouldFetch = false
+    var shouldFetchSingle = false
+    val book = _uiState.value.selectedTafsirBook
+    val immediateCached = ReaderTextRepository.getCachedTafsirImmediate(book.quranComId, verseKey)
+
     _uiState.update { current ->
-      val nextExpanded = if (current.expandedTafsirVerseKeys.contains(verseKey)) {
-        current.expandedTafsirVerseKeys - verseKey
+      val isCurrentlyExpanded = current.expandedTafsirVerseKeys.contains(verseKey)
+      if (isCurrentlyExpanded) {
+        current.copy(
+          expandedTafsirVerseKeys = current.expandedTafsirVerseKeys - verseKey,
+          tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey
+        )
       } else {
-        if (!current.tafsirOverrides.containsKey(verseKey) && !current.isLoadingTafsir) {
-          shouldFetch = true
+        val updatedOverrides = if (!immediateCached.isNullOrEmpty()) {
+          current.tafsirOverrides + (verseKey to immediateCached)
+        } else {
+          current.tafsirOverrides
         }
-        current.expandedTafsirVerseKeys + verseKey
+        shouldFetchSingle = true
+        current.copy(
+          expandedTafsirVerseKeys = current.expandedTafsirVerseKeys + verseKey,
+          tafsirOverrides = updatedOverrides,
+          loadingTafsirVerseKeys = if (immediateCached.isNullOrEmpty() && !current.tafsirOverrides.containsKey(verseKey)) {
+            current.loadingTafsirVerseKeys + verseKey
+          } else {
+            current.loadingTafsirVerseKeys
+          },
+          tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey
+        )
       }
-      current.copy(expandedTafsirVerseKeys = nextExpanded)
     }
-    if (shouldFetch) {
-      refreshTafsirOverrides(_uiState.value.selectedTafsirBook, _uiState.value.ayahs)
+
+    if (shouldFetchSingle) {
+      loadSingleAyahTafsir(book, verseKey)
+    }
+  }
+
+  fun retryAyahTafsir(verseKey: String) {
+    val book = _uiState.value.selectedTafsirBook
+    _uiState.update { current ->
+      current.copy(
+        expandedTafsirVerseKeys = current.expandedTafsirVerseKeys + verseKey,
+        loadingTafsirVerseKeys = current.loadingTafsirVerseKeys + verseKey,
+        tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey
+      )
+    }
+    loadSingleAyahTafsir(book, verseKey)
+  }
+
+  private fun loadSingleAyahTafsir(book: TafsirBook, verseKey: String) {
+    viewModelScope.launch {
+      val text = ReaderTextRepository.getTafsirByAyah(
+        tafsirId = book.quranComId,
+        verseKey = verseKey,
+        onBackgroundRefresh = { refreshed ->
+          _uiState.update { current ->
+            if (current.selectedTafsirBook.id == book.id) {
+              current.copy(
+                tafsirOverrides = current.tafsirOverrides + (verseKey to refreshed),
+                tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey
+              )
+            } else {
+              current
+            }
+          }
+        }
+      )
+      _uiState.update { current ->
+        if (current.selectedTafsirBook.id != book.id) {
+          current
+        } else if (!text.isNullOrEmpty()) {
+          current.copy(
+            tafsirOverrides = current.tafsirOverrides + (verseKey to text),
+            loadingTafsirVerseKeys = current.loadingTafsirVerseKeys - verseKey,
+            tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey,
+            isLoadingTafsir = (current.loadingTafsirVerseKeys - verseKey).isNotEmpty()
+          )
+        } else {
+          current.copy(
+            loadingTafsirVerseKeys = current.loadingTafsirVerseKeys - verseKey,
+            tafsirErrorVerseKeys = current.tafsirErrorVerseKeys + verseKey,
+            isLoadingTafsir = (current.loadingTafsirVerseKeys - verseKey).isNotEmpty()
+          )
+        }
+      }
     }
   }
 
   fun closeAyahTafsir(verseKey: String) {
     _uiState.update { current ->
-      current.copy(expandedTafsirVerseKeys = current.expandedTafsirVerseKeys - verseKey)
+      current.copy(
+        expandedTafsirVerseKeys = current.expandedTafsirVerseKeys - verseKey,
+        tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - verseKey
+      )
+    }
+  }
+
+  private fun fetchExpandedTafsirsByAyah(book: TafsirBook, verseKeys: List<String>) {
+    tafsirFetchJob?.cancel()
+    if (verseKeys.isEmpty()) return
+    tafsirFetchJob = viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          isLoadingTafsir = true,
+          loadingTafsirVerseKeys = it.loadingTafsirVerseKeys + verseKeys,
+          tafsirErrorVerseKeys = it.tafsirErrorVerseKeys - verseKeys.toSet()
+        )
+      }
+      val fetched = ReaderTextRepository.getTafsirResourceByAyahs(
+        tafsirId = book.quranComId,
+        verseKeys = verseKeys,
+        storeAsTranslation = false,
+        onBatchLoaded = { partial ->
+          _uiState.update { current ->
+            if (current.selectedTafsirBook.id == book.id) {
+              current.copy(
+                tafsirOverrides = current.tafsirOverrides + partial,
+                loadingTafsirVerseKeys = current.loadingTafsirVerseKeys - partial.keys,
+                tafsirErrorVerseKeys = current.tafsirErrorVerseKeys - partial.keys
+              )
+            } else {
+              current
+            }
+          }
+        },
+        onBackgroundRefresh = { refreshed ->
+          _uiState.update { current ->
+            if (current.selectedTafsirBook.id == book.id) {
+              current.copy(tafsirOverrides = current.tafsirOverrides + refreshed)
+            } else {
+              current
+            }
+          }
+        }
+      )
+      val missingKeys = verseKeys.filterNot { fetched.containsKey(it) }.toSet()
+      _uiState.update { current ->
+        if (current.selectedTafsirBook.id == book.id) {
+          current.copy(
+            tafsirOverrides = current.tafsirOverrides + fetched,
+            loadingTafsirVerseKeys = current.loadingTafsirVerseKeys - verseKeys.toSet(),
+            tafsirErrorVerseKeys = (current.tafsirErrorVerseKeys - fetched.keys) + missingKeys,
+            isLoadingTafsir = false
+          )
+        } else {
+          current
+        }
+      }
     }
   }
 
   private fun refreshTranslationOverrides(book: TranslationBook, ayahs: List<Ayah>) {
     translationFetchJob?.cancel()
     if (book.isBundledOffline || ayahs.isEmpty()) {
-      _uiState.update { it.copy(translationOverrides = emptyMap(), isLoadingTranslation = false) }
+      _uiState.update {
+        it.copy(
+          translationOverrides = emptyMap(),
+          isLoadingTranslation = false,
+          translationErrorMessage = null
+        )
+      }
       return
     }
+    if (book.isTafsirResource) {
+      // Arabic Meaning (ID 16): fetch via /tafsirs/16/by_ayah/{ayah_key}, prioritizing visible verses first
+      val startIdx = _uiState.value.currentAyahIndex.coerceIn(0, ayahs.lastIndex)
+      val prioritizedKeys = buildList(ayahs.size) {
+        for (i in startIdx until ayahs.size) add(ayahs[i].verseKey)
+        for (i in 0 until startIdx) add(ayahs[i].verseKey)
+      }
+      translationFetchJob = viewModelScope.launch {
+        _uiState.update {
+          it.copy(
+            translationOverrides = emptyMap(),
+            isLoadingTranslation = true,
+            translationErrorMessage = null
+          )
+        }
+        val loaded = ReaderTextRepository.getTafsirResourceByAyahs(
+          tafsirId = book.quranComId,
+          verseKeys = prioritizedKeys,
+          storeAsTranslation = true,
+          onBatchLoaded = { partial ->
+            _uiState.update { current ->
+              if (current.selectedTranslationBook.id == book.id) {
+                current.copy(
+                  translationOverrides = partial,
+                  translationErrorMessage = null
+                )
+              } else {
+                current
+              }
+            }
+          },
+          onBackgroundRefresh = { refreshed ->
+            _uiState.update { current ->
+              if (current.selectedTranslationBook.id == book.id) {
+                current.copy(translationOverrides = current.translationOverrides + refreshed)
+              } else {
+                current
+              }
+            }
+          }
+        )
+        _uiState.update { current ->
+          if (current.selectedTranslationBook.id == book.id) {
+            current.copy(
+              translationOverrides = loaded,
+              isLoadingTranslation = false,
+              translationErrorMessage = if (loaded.isEmpty()) offlineTranslationMessage(book) else null
+            )
+          } else {
+            current
+          }
+        }
+      }
+      return
+    }
+
     val surahNumbers = ayahs.map { it.surahNumber }.distinct()
+    // 0ms synchronous memory cache hit -> serve immediately without loading flash
+    val immediateCached = ReaderTextRepository.getCachedTranslationsImmediate(book, surahNumbers)
+    if (!immediateCached.isNullOrEmpty()) {
+      _uiState.update {
+        it.copy(
+          translationOverrides = immediateCached,
+          isLoadingTranslation = false,
+          translationErrorMessage = null
+        )
+      }
+    }
+
     translationFetchJob = viewModelScope.launch {
-      _uiState.update { it.copy(isLoadingTranslation = true) }
+      if (immediateCached.isNullOrEmpty()) {
+        _uiState.update {
+          it.copy(
+            translationOverrides = emptyMap(),
+            isLoadingTranslation = true,
+            translationErrorMessage = null
+          )
+        }
+      }
       val merged = LinkedHashMap<String, String>()
       for (surahNum in surahNumbers) {
-        merged.putAll(ReaderTextRepository.getTranslationsForSurah(book, surahNum))
+        merged.putAll(
+          ReaderTextRepository.getTranslationsForSurah(
+            book = book,
+            surahNumber = surahNum,
+            onBackgroundRefresh = { refreshed ->
+              _uiState.update { current ->
+                if (current.selectedTranslationBook.id == book.id) {
+                  current.copy(
+                    translationOverrides = current.translationOverrides + refreshed,
+                    translationErrorMessage = null
+                  )
+                } else {
+                  current
+                }
+              }
+            }
+          )
+        )
       }
-      _uiState.update { it.copy(translationOverrides = merged, isLoadingTranslation = false) }
+      _uiState.update { current ->
+        if (current.selectedTranslationBook.id == book.id) {
+          current.copy(
+            translationOverrides = merged,
+            isLoadingTranslation = false,
+            translationErrorMessage = if (merged.isEmpty()) offlineTranslationMessage(book) else null
+          )
+        } else {
+          current
+        }
+      }
     }
   }
 
-  private fun refreshTafsirOverrides(book: TafsirBook, ayahs: List<Ayah>) {
-    tafsirFetchJob?.cancel()
-    if (ayahs.isEmpty()) {
-      _uiState.update { it.copy(tafsirOverrides = emptyMap(), isLoadingTafsir = false) }
-      return
-    }
-    val surahNumbers = ayahs.map { it.surahNumber }.distinct()
-    tafsirFetchJob = viewModelScope.launch {
-      _uiState.update { it.copy(isLoadingTafsir = true) }
-      val merged = LinkedHashMap<String, String>()
-      for (surahNum in surahNumbers) {
-        merged.putAll(ReaderTextRepository.getTafsirForSurah(book, surahNum))
-      }
-      _uiState.update { it.copy(tafsirOverrides = merged, isLoadingTafsir = false) }
+  private fun offlineTranslationMessage(book: TranslationBook): String {
+    return when (book.language) {
+      ReaderTextLanguage.URDU -> "آپ آف لائن ہیں۔ ${book.name} لوڈ کرنے کے لیے انٹرنیٹ سے منسلک ہو کر دوبارہ کوشش کریں۔"
+      ReaderTextLanguage.ARABIC -> "أنت غير متصل بالإنترنت. يرجى الاتصال لإعادة تحميل ${book.name}."
+      ReaderTextLanguage.ENGLISH -> "You're offline and ${book.name} isn't cached yet. Connect to retry."
     }
   }
 
@@ -413,15 +671,14 @@ class ReaderViewModel(
           ayahs = ayahs,
           selectedLanguage = currentLang,
           currentAyahIndex = targetIndex,
-          expandedTafsirVerseKeys = if (it.isTafsirVisible) ayahs.map { a -> a.verseKey }.toSet() else emptySet(),
+          expandedTafsirVerseKeys = emptySet(),
+          loadingTafsirVerseKeys = emptySet(),
+          tafsirErrorVerseKeys = emptySet(),
           isLoading = false
         )
       }
 
       refreshTranslationOverrides(_uiState.value.selectedTranslationBook, ayahs)
-      if (_uiState.value.isTafsirVisible) {
-        refreshTafsirOverrides(_uiState.value.selectedTafsirBook, ayahs)
-      }
 
       if (ayahs.isNotEmpty()) {
         val currentAyah = ayahs[targetIndex]
@@ -453,15 +710,14 @@ class ReaderViewModel(
           ayahs = ayahs,
           selectedLanguage = currentLang,
           currentAyahIndex = targetIndex,
-          expandedTafsirVerseKeys = if (it.isTafsirVisible) ayahs.map { a -> a.verseKey }.toSet() else emptySet(),
+          expandedTafsirVerseKeys = emptySet(),
+          loadingTafsirVerseKeys = emptySet(),
+          tafsirErrorVerseKeys = emptySet(),
           isLoading = false
         )
       }
 
       refreshTranslationOverrides(_uiState.value.selectedTranslationBook, ayahs)
-      if (_uiState.value.isTafsirVisible) {
-        refreshTafsirOverrides(_uiState.value.selectedTafsirBook, ayahs)
-      }
 
       if (ayahs.isNotEmpty()) {
         val currentAyah = ayahs[targetIndex]
