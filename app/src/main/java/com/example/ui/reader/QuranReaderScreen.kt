@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -69,6 +71,7 @@ import com.example.audio.AyahPlaybackLoopMode
 import com.example.audio.QuranAudioUrls
 import com.example.data.repository.CatalogRepository
 import com.example.data.repository.PreferencesRepository
+import com.example.model.Ayah
 import com.example.model.MushafScript
 import com.example.model.ReadingMode
 import com.example.model.WordTranslation
@@ -79,14 +82,24 @@ import com.example.ui.reader.components.Style4EMiniToast
 import com.example.ui.reader.components.Style4EReaderStickyHeader
 import com.example.ui.reader.components.TafseerCascadingFlyoutOverlay
 import com.example.ui.reader.components.TranslationCascadingFlyoutOverlay
+import com.example.ui.reader.state.ImmutableList
+import com.example.ui.reader.state.ImmutableMap
+import com.example.ui.reader.state.ImmutableSet
+import com.example.ui.reader.state.ReadingViewStateManager
+import com.example.ui.reader.state.rememberReaderCardStyles
 import com.example.ui.reader.state.rememberReadingViewStateManager
 import com.example.ui.theme.LocalNoorColors
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+private val AudioErrorBannerShape = RoundedCornerShape(12.dp)
+private val SwipeBadgeShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun QuranReaderScreen(
@@ -101,7 +114,6 @@ fun QuranReaderScreen(
   val context = LocalContext.current
   val density = LocalDensity.current
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-  val audioState by viewModel.audioState.collectAsStateWithLifecycle()
   val catalog by CatalogRepository.catalog.collectAsStateWithLifecycle()
   val arabicFontSize by preferencesRepository.arabicFontSize.collectAsStateWithLifecycle()
   val translationFontSize by preferencesRepository.translationFontSize.collectAsStateWithLifecycle()
@@ -159,49 +171,41 @@ fun QuranReaderScreen(
     onAyahChanged = { index -> viewModel.onAyahVisible(index) }
   )
 
-  // Smoothly scroll the active Ayah card into view 160ms AFTER playback begins so word #1 never stutters
-  LaunchedEffect(audioState.activeVerseKey, audioState.mode, uiState.ayahs) {
-    val activeKey = audioState.activeVerseKey
-    if (audioState.mode == AudioPlaybackMode.FULL_AYAH && activeKey != null && uiState.ayahs.isNotEmpty()) {
-      val targetIndex = uiState.ayahs.indexOfFirst { it.verseKey == activeKey }
-      if (targetIndex >= 0) {
-        delay(160L)
-        when (viewStateManager.currentMode) {
-          ReadingMode.CONTINUOUS -> {
-            val isAlreadyFirstVisible =
-              viewStateManager.lazyListState.firstVisibleItemIndex == targetIndex &&
-                viewStateManager.lazyListState.firstVisibleItemScrollOffset < 64
-            if (!isAlreadyFirstVisible) {
-              viewStateManager.lazyListState.animateScrollToItem(targetIndex)
-            }
-          }
-          ReadingMode.SWIPE -> {
-            if (viewStateManager.pagerState.currentPage != targetIndex) {
-              viewStateManager.pagerState.animateScrollToPage(targetIndex)
-            }
-          }
-        }
-      }
-    }
-  }
+  // Isolated auto-scroll-on-active-verse effect (NEVER recomposes QuranReaderScreen on 50ms audio ticks)
+  val latestAyahs by rememberUpdatedState(uiState.ayahs)
+  ReaderAudioAutoScrollEffect(
+    audioStateFlow = viewModel.audioState,
+    ayahsProvider = { latestAyahs },
+    viewStateManager = viewStateManager
+  )
 
   val noorColors = LocalNoorColors.current
   val headerTitle = when {
     uiState.currentSurah != null -> uiState.currentSurah!!.nameSimple
-    surahNumber > 0 -> String.format(Locale.US, "Surah %d", surahNumber)
-    else -> String.format(Locale.US, "Parah %d", juzNumber.coerceIn(1, 30))
+    surahNumber > 0 -> "Surah $surahNumber"
+    else -> "Parah ${juzNumber.coerceIn(1, 30)}"
   }
   val ayahCountLabel = when {
-    uiState.ayahs.isNotEmpty() -> String.format(Locale.US, "%d Ayahs", uiState.ayahs.size)
-    uiState.currentSurah != null -> String.format(Locale.US, "%d Ayahs", uiState.currentSurah!!.versesCount)
+    uiState.ayahs.isNotEmpty() -> "${uiState.ayahs.size} Ayahs"
+    uiState.currentSurah != null -> "${uiState.currentSurah!!.versesCount} Ayahs"
     else -> "Loading..."
   }
+
+  // Immutable collection wrappers so ContinuousReaderView & SwipeReaderView are strongly skippable
+  val immutableAyahs = remember(uiState.ayahs) { ImmutableList(uiState.ayahs) }
+  val immutableBookmarks = remember(uiState.bookmarkedVerseKeys) { ImmutableSet(uiState.bookmarkedVerseKeys) }
+  val immutableTranslationOverrides = remember(uiState.translationOverrides) { ImmutableMap(uiState.translationOverrides) }
+  val immutableExpandedTafsirs = remember(uiState.expandedTafsirVerseKeys) { ImmutableSet(uiState.expandedTafsirVerseKeys) }
+  val immutableTafsirOverrides = remember(uiState.tafsirOverrides) { ImmutableMap(uiState.tafsirOverrides) }
+  val immutableLoadingTafsirs = remember(uiState.loadingTafsirVerseKeys) { ImmutableSet(uiState.loadingTafsirVerseKeys) }
 
   Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
       containerColor = MaterialTheme.colorScheme.background,
       topBar = {
-        Style4EReaderStickyHeader(
+        // Isolated speed observer so 50ms audio ticks NEVER recompose the sticky header
+        ReaderStickyHeaderHost(
+          audioStateFlow = viewModel.audioState,
           title = headerTitle,
           ayahCountText = ayahCountLabel,
           pageScale = uiState.pageScale,
@@ -217,7 +221,6 @@ fun QuranReaderScreen(
           isTranslationMenuOpen = showTranslationMenu,
           qariValue = ReaderTextCatalog.qariShortName(uiState.activeQari),
           isQariMenuOpen = showQariDropdown,
-          playbackSpeed = audioState.playbackSpeed,
           onNavigateBack = onNavigateBack,
           onOpenZoomPopover = {
             showTafseerMenu = false
@@ -264,7 +267,10 @@ fun QuranReaderScreen(
             showMiniToast("Speed: ${QuranAudioUrls.formatSpeed(nextSpeed)}")
           },
           modifier = Modifier.onGloballyPositioned { coords ->
-            stickyHeaderHeightDp = with(density) { coords.size.height.toDp() }
+            val measured = with(density) { coords.size.height.toDp() }
+            if (measured != stickyHeaderHeightDp) {
+              stickyHeaderHeightDp = measured
+            }
           }
         )
       }
@@ -285,7 +291,7 @@ fun QuranReaderScreen(
               modifier = Modifier.testTag("reader_loading_spinner")
             )
           }
-        } else if (uiState.ayahs.isEmpty()) {
+        } else if (immutableAyahs.isEmpty()) {
           Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -298,7 +304,7 @@ fun QuranReaderScreen(
           }
         } else {
           val handleTogglePlayPauseResume = remember(viewModel) {
-            { ayah: com.example.model.Ayah ->
+            { ayah: Ayah ->
               val currentAudio = viewModel.audioState.value
               val wasActive = currentAudio.isAyahActive(ayah.verseKey)
               val wasPaused = currentAudio.isAyahPaused(ayah.verseKey)
@@ -312,7 +318,7 @@ fun QuranReaderScreen(
           }
 
           val handlePlayAyahWithMode = remember(viewModel) {
-            { ayah: com.example.model.Ayah, mode: AyahPlaybackLoopMode ->
+            { ayah: Ayah, mode: AyahPlaybackLoopMode ->
               val currentAudio = viewModel.audioState.value
               val wasSameModeActive = currentAudio.isAyahActive(ayah.verseKey) && currentAudio.loopMode == mode
               viewModel.togglePlayAyahWithMode(ayah, mode)
@@ -333,10 +339,10 @@ fun QuranReaderScreen(
           val onToggleAyahTafseerCb = remember(viewModel) { { verseKey: String -> viewModel.toggleAyahTafsir(verseKey) } }
           val onCloseAyahTafseerCb = remember(viewModel) { { verseKey: String -> viewModel.closeAyahTafsir(verseKey) } }
           val onRetryAyahTafseerCb = remember(viewModel) { { verseKey: String -> viewModel.retryAyahTafsir(verseKey) } }
-          val onToggleBookmarkCb = remember(viewModel) { { ayah: com.example.model.Ayah -> viewModel.toggleBookmark(ayah) } }
-          val onTogglePlayAyahCb = remember(viewModel) { { ayah: com.example.model.Ayah -> viewModel.togglePlayAyah(ayah) } }
-          val onSeekAyahCb = remember(viewModel) { { ayah: com.example.model.Ayah, fraction: Float -> viewModel.seekAyah(ayah, fraction) } }
-          val onWordClickCb = remember(viewModel) { { ayah: com.example.model.Ayah, word: WordTranslation -> viewModel.playWord(ayah, word) } }
+          val onToggleBookmarkCb = remember(viewModel) { { ayah: Ayah -> viewModel.toggleBookmark(ayah) } }
+          val onTogglePlayAyahCb = remember(viewModel) { { ayah: Ayah -> viewModel.togglePlayAyah(ayah) } }
+          val onSeekAyahCb = remember(viewModel) { { ayah: Ayah, fraction: Float -> viewModel.seekAyah(ayah, fraction) } }
+          val onWordClickCb = remember(viewModel) { { ayah: Ayah, word: WordTranslation -> viewModel.playWord(ayah, word) } }
           val onAyahVisibleCb = remember(viewStateManager) { { index: Int -> viewStateManager.onAyahVisible(index) } }
           val onPauseAutoScrollCb = remember(viewModel) { { viewModel.pauseAutoScroll() } }
 
@@ -351,31 +357,31 @@ fun QuranReaderScreen(
             when (activeMode) {
               ReadingMode.CONTINUOUS -> {
                 ContinuousReaderView(
-                  ayahs = uiState.ayahs,
+                  ayahs = immutableAyahs,
                   listState = viewStateManager.lazyListState,
-                  bookmarkedKeys = uiState.bookmarkedVerseKeys,
+                  bookmarkedKeys = immutableBookmarks,
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
                   pageScale = uiState.pageScale,
                   mushafScript = uiState.mushafScript,
                   showTransliteration = uiState.showWordTransliteration,
-                  translationOverrides = uiState.translationOverrides,
+                  translationOverrides = immutableTranslationOverrides,
                   translationLabel = uiState.selectedTranslationBook.name,
                   translationLanguage = uiState.selectedTranslationBook.language,
                   isLoadingTranslation = uiState.isLoadingTranslation,
                   translationErrorMessage = uiState.translationErrorMessage,
                   onRetryTranslation = onRetryTranslationCb,
-                  expandedTafsirVerseKeys = uiState.expandedTafsirVerseKeys,
+                  expandedTafsirVerseKeys = immutableExpandedTafsirs,
                   tafseerLabel = uiState.selectedTafsirBook.name,
                   tafseerShortName = uiState.selectedTafsirBook.shortName,
                   tafseerAuthor = uiState.selectedTafsirBook.author,
-                  tafsirOverrides = uiState.tafsirOverrides,
+                  tafsirOverrides = immutableTafsirOverrides,
                   tafseerLanguage = uiState.selectedTafsirBook.language,
-                  loadingTafsirVerseKeys = uiState.loadingTafsirVerseKeys,
+                  loadingTafsirVerseKeys = immutableLoadingTafsirs,
                   onToggleAyahTafseer = onToggleAyahTafseerCb,
                   onCloseAyahTafseer = onCloseAyahTafseerCb,
                   onRetryAyahTafseer = onRetryAyahTafseerCb,
-                  audioState = audioState,
+                  audioStateFlow = viewModel.audioState,
                   isAutoScrollActive = uiState.isAutoScrollActive,
                   isAutoScrollPlaying = uiState.isAutoScrollPlaying,
                   autoScrollSpeed = autoScrollSpeed.coerceIn(1f, 5f),
@@ -391,31 +397,31 @@ fun QuranReaderScreen(
               }
               ReadingMode.SWIPE -> {
                 SwipeReaderView(
-                  ayahs = uiState.ayahs,
+                  ayahs = immutableAyahs,
                   pagerState = viewStateManager.pagerState,
-                  bookmarkedKeys = uiState.bookmarkedVerseKeys,
+                  bookmarkedKeys = immutableBookmarks,
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
                   pageScale = uiState.pageScale,
                   mushafScript = uiState.mushafScript,
                   showTransliteration = uiState.showWordTransliteration,
-                  translationOverrides = uiState.translationOverrides,
+                  translationOverrides = immutableTranslationOverrides,
                   translationLabel = uiState.selectedTranslationBook.name,
                   translationLanguage = uiState.selectedTranslationBook.language,
                   isLoadingTranslation = uiState.isLoadingTranslation,
                   translationErrorMessage = uiState.translationErrorMessage,
                   onRetryTranslation = onRetryTranslationCb,
-                  expandedTafsirVerseKeys = uiState.expandedTafsirVerseKeys,
+                  expandedTafsirVerseKeys = immutableExpandedTafsirs,
                   tafseerLabel = uiState.selectedTafsirBook.name,
                   tafseerShortName = uiState.selectedTafsirBook.shortName,
                   tafseerAuthor = uiState.selectedTafsirBook.author,
-                  tafsirOverrides = uiState.tafsirOverrides,
+                  tafsirOverrides = immutableTafsirOverrides,
                   tafseerLanguage = uiState.selectedTafsirBook.language,
-                  loadingTafsirVerseKeys = uiState.loadingTafsirVerseKeys,
+                  loadingTafsirVerseKeys = immutableLoadingTafsirs,
                   onToggleAyahTafseer = onToggleAyahTafseerCb,
                   onCloseAyahTafseer = onCloseAyahTafseerCb,
                   onRetryAyahTafseer = onRetryAyahTafseerCb,
-                  audioState = audioState,
+                  audioStateFlow = viewModel.audioState,
                   onToggleBookmark = onToggleBookmarkCb,
                   onPlayAyahWithMode = handlePlayAyahWithMode,
                   onTogglePlayPauseResume = handleTogglePlayPauseResume,
@@ -429,29 +435,13 @@ fun QuranReaderScreen(
           }
         }
 
-        // Transient Audio Error Notice
-        AnimatedVisibility(
-          visible = audioState.errorMessage != null,
-          enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-          exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        // Isolated Transient Audio Error Notice (NEVER recomposes on 50ms playback ticks)
+        ReaderAudioErrorBanner(
+          audioStateFlow = viewModel.audioState,
           modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(horizontal = 20.dp, vertical = 24.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .clip(RoundedCornerShape(12.dp))
-              .background(MaterialTheme.colorScheme.errorContainer)
-              .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-              .padding(horizontal = 14.dp, vertical = 10.dp)
-          ) {
-            Text(
-              text = audioState.errorMessage.orEmpty(),
-              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-              color = MaterialTheme.colorScheme.onErrorContainer
-            )
-          }
-        }
+        )
       }
     }
 
@@ -521,46 +511,212 @@ fun QuranReaderScreen(
   }
 }
 
+/**
+ * Isolated side-effect observer that scrolls the active Ayah card into view 160ms AFTER full-ayah
+ * playback begins, without causing any Compose recomposition on audio progress ticks.
+ */
+@Composable
+private fun ReaderAudioAutoScrollEffect(
+  audioStateFlow: StateFlow<AudioPlaybackState>,
+  ayahsProvider: () -> List<Ayah>,
+  viewStateManager: ReadingViewStateManager
+) {
+  LaunchedEffect(audioStateFlow, viewStateManager) {
+    audioStateFlow
+      .map { it.activeVerseKey to it.mode }
+      .distinctUntilChanged()
+      .collectLatest { (activeKey, mode) ->
+        val ayahs = ayahsProvider()
+        if (mode == AudioPlaybackMode.FULL_AYAH && activeKey != null && ayahs.isNotEmpty()) {
+          val targetIndex = ayahs.indexOfFirst { it.verseKey == activeKey }
+          if (targetIndex >= 0) {
+            delay(160L)
+            when (viewStateManager.currentMode) {
+              ReadingMode.CONTINUOUS -> {
+                val isAlreadyFirstVisible =
+                  viewStateManager.lazyListState.firstVisibleItemIndex == targetIndex &&
+                    viewStateManager.lazyListState.firstVisibleItemScrollOffset < 64
+                if (!isAlreadyFirstVisible) {
+                  viewStateManager.lazyListState.animateScrollToItem(targetIndex)
+                }
+              }
+              ReadingMode.SWIPE -> {
+                if (viewStateManager.pagerState.currentPage != targetIndex) {
+                  viewStateManager.pagerState.animateScrollToPage(targetIndex)
+                }
+              }
+            }
+          }
+        }
+      }
+  }
+}
+
+/**
+ * Isolated header wrapper that observes ONLY `playbackSpeed` changes from [audioStateFlow],
+ * keeping [Style4EReaderStickyHeader] completely immune to 50ms playback progress ticks.
+ */
+@Composable
+private fun ReaderStickyHeaderHost(
+  audioStateFlow: StateFlow<AudioPlaybackState>,
+  title: String,
+  ayahCountText: String,
+  pageScale: Float,
+  isZoomOpen: Boolean,
+  isAutoScrollExpanded: Boolean,
+  isAutoScrollPlaying: Boolean,
+  autoScrollSpeed: Int,
+  tafseerValue: String,
+  tafseerLanguage: ReaderTextLanguage,
+  isTafseerMenuOpen: Boolean,
+  translationValue: String,
+  translationLanguage: ReaderTextLanguage,
+  isTranslationMenuOpen: Boolean,
+  qariValue: String,
+  isQariMenuOpen: Boolean,
+  onNavigateBack: () -> Unit,
+  onOpenZoomPopover: () -> Unit,
+  onExpandAutoScroll: () -> Unit,
+  onToggleAutoScrollPlay: () -> Unit,
+  onDecreaseAutoScrollSpeed: () -> Unit,
+  onIncreaseAutoScrollSpeed: () -> Unit,
+  onCloseAutoScroll: () -> Unit,
+  onToggleTheme: () -> Unit,
+  onOpenTafseerMenu: () -> Unit,
+  onOpenTranslationMenu: () -> Unit,
+  onOpenQariSelector: () -> Unit,
+  onCyclePlaybackSpeed: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val speedFlow = remember(audioStateFlow) {
+    audioStateFlow.map { it.playbackSpeed }.distinctUntilChanged()
+  }
+  val playbackSpeed by speedFlow.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.playbackSpeed)
+
+  Style4EReaderStickyHeader(
+    title = title,
+    ayahCountText = ayahCountText,
+    pageScale = pageScale,
+    isZoomOpen = isZoomOpen,
+    isAutoScrollExpanded = isAutoScrollExpanded,
+    isAutoScrollPlaying = isAutoScrollPlaying,
+    autoScrollSpeed = autoScrollSpeed,
+    tafseerValue = tafseerValue,
+    tafseerLanguage = tafseerLanguage,
+    isTafseerMenuOpen = isTafseerMenuOpen,
+    translationValue = translationValue,
+    translationLanguage = translationLanguage,
+    isTranslationMenuOpen = isTranslationMenuOpen,
+    qariValue = qariValue,
+    isQariMenuOpen = isQariMenuOpen,
+    playbackSpeed = playbackSpeed,
+    onNavigateBack = onNavigateBack,
+    onOpenZoomPopover = onOpenZoomPopover,
+    onExpandAutoScroll = onExpandAutoScroll,
+    onToggleAutoScrollPlay = onToggleAutoScrollPlay,
+    onDecreaseAutoScrollSpeed = onDecreaseAutoScrollSpeed,
+    onIncreaseAutoScrollSpeed = onIncreaseAutoScrollSpeed,
+    onCloseAutoScroll = onCloseAutoScroll,
+    onToggleTheme = onToggleTheme,
+    onOpenTafseerMenu = onOpenTafseerMenu,
+    onOpenTranslationMenu = onOpenTranslationMenu,
+    onOpenQariSelector = onOpenQariSelector,
+    onCyclePlaybackSpeed = onCyclePlaybackSpeed,
+    modifier = modifier
+  )
+}
+
+/**
+ * Isolated transient audio error banner observing ONLY `errorMessage` changes.
+ */
+@Composable
+private fun ReaderAudioErrorBanner(
+  audioStateFlow: StateFlow<AudioPlaybackState>,
+  modifier: Modifier = Modifier
+) {
+  val errorFlow = remember(audioStateFlow) {
+    audioStateFlow.map { it.errorMessage }.distinctUntilChanged()
+  }
+  val errorMessage by errorFlow.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.errorMessage)
+
+  AnimatedVisibility(
+    visible = errorMessage != null,
+    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+    modifier = modifier
+  ) {
+    Box(
+      modifier = Modifier
+        .clip(AudioErrorBannerShape)
+        .background(MaterialTheme.colorScheme.errorContainer)
+        .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), AudioErrorBannerShape)
+        .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+      Text(
+        text = errorMessage.orEmpty(),
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onErrorContainer
+      )
+    }
+  }
+}
+
 @Composable
 private fun ContinuousReaderView(
-  ayahs: List<com.example.model.Ayah>,
+  ayahs: ImmutableList<Ayah>,
   listState: LazyListState,
-  bookmarkedKeys: Set<String>,
+  bookmarkedKeys: ImmutableSet<String>,
   arabicFontSize: Float,
   translationFontSize: Float,
   pageScale: Float,
   mushafScript: MushafScript,
   showTransliteration: Boolean,
-  translationOverrides: Map<String, String>,
+  translationOverrides: ImmutableMap<String, String>,
   translationLabel: String,
   translationLanguage: ReaderTextLanguage,
   isLoadingTranslation: Boolean,
   translationErrorMessage: String?,
   onRetryTranslation: () -> Unit,
-  expandedTafsirVerseKeys: Set<String>,
+  expandedTafsirVerseKeys: ImmutableSet<String>,
   tafseerLabel: String,
   tafseerShortName: String,
   tafseerAuthor: String,
-  tafsirOverrides: Map<String, String>,
+  tafsirOverrides: ImmutableMap<String, String>,
   tafseerLanguage: ReaderTextLanguage,
-  loadingTafsirVerseKeys: Set<String>,
+  loadingTafsirVerseKeys: ImmutableSet<String>,
   onToggleAyahTafseer: (String) -> Unit,
   onCloseAyahTafseer: (String) -> Unit,
   onRetryAyahTafseer: (String) -> Unit,
-  audioState: AudioPlaybackState,
+  audioStateFlow: StateFlow<AudioPlaybackState>,
   isAutoScrollActive: Boolean,
   isAutoScrollPlaying: Boolean,
   autoScrollSpeed: Float,
-  onToggleBookmark: (com.example.model.Ayah) -> Unit,
-  onPlayAyahWithMode: (com.example.model.Ayah, AyahPlaybackLoopMode) -> Unit,
-  onTogglePlayPauseResume: (com.example.model.Ayah) -> Unit,
-  onTogglePlayAyah: (com.example.model.Ayah) -> Unit,
-  onSeekAyah: (com.example.model.Ayah, Float) -> Unit,
-  onWordClick: (com.example.model.Ayah, WordTranslation) -> Unit,
+  onToggleBookmark: (Ayah) -> Unit,
+  onPlayAyahWithMode: (Ayah, AyahPlaybackLoopMode) -> Unit,
+  onTogglePlayPauseResume: (Ayah) -> Unit,
+  onTogglePlayAyah: (Ayah) -> Unit,
+  onSeekAyah: (Ayah, Float) -> Unit,
+  onWordClick: (Ayah, WordTranslation) -> Unit,
   onAyahVisible: (Int) -> Unit,
   onPauseAutoScroll: () -> Unit
 ) {
   val density = LocalDensity.current
+  val noorColors = LocalNoorColors.current
+
+  // Collect State<AudioPlaybackState> WITHOUT reading `.value` here so neither ContinuousReaderView
+  // nor LazyColumn nor non-playing AyahCards ever recompose on 50ms playback progress ticks.
+  val audioStateHolder = audioStateFlow.collectAsStateWithLifecycle()
+  val audioStateProvider = remember(audioStateHolder) { { audioStateHolder.value } }
+
+  // Screen-level cached card styles (shapes, brushes, colors, paddings) computed ONCE per (pageScale, theme)
+  val cardStyles = rememberReaderCardStyles(pageScale = pageScale, noorColors = noorColors)
+  val s = cardStyles.s
+  val listContentPadding = remember(s) {
+    PaddingValues(vertical = (8f + 5f * s).dp, horizontal = 10.dp)
+  }
+  val listVerticalArrangement = remember(s) {
+    Arrangement.spacedBy((9f + 5f * s).dp)
+  }
 
   LaunchedEffect(listState) {
     snapshotFlow { listState.firstVisibleItemIndex }
@@ -608,130 +764,127 @@ private fun ContinuousReaderView(
     }
   }
 
-  // Exact scalable feed padding (`vertical = (8 + 5 * s).dp`, `horizontal = 10.dp`) and card gap (`(9 + 5 * s).dp`)
-  val s = pageScale.coerceIn(0.50f, 1.15f)
-  LazyColumn(
-    state = listState,
-    modifier = Modifier
-      .fillMaxSize()
-      .testTag("continuous_reader_list")
-      .pointerInput(isAutoScrollActive, isAutoScrollPlaying) {
-        if (isAutoScrollActive && isAutoScrollPlaying) {
-          awaitPointerEventScope {
-            while (true) {
-              val event = awaitPointerEvent(PointerEventPass.Initial)
-              if (event.changes.any { it.pressed }) {
-                onPauseAutoScroll()
-                break
+  // Single container-level width check avoids running BoxWithConstraints (SubcomposeLayout) inside every AyahCard
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val isNarrowCard = (maxWidth - 20.dp - cardStyles.cardPaddingHorizontal * 2) < 335.dp
+
+    LazyColumn(
+      state = listState,
+      modifier = Modifier
+        .fillMaxSize()
+        .testTag("continuous_reader_list")
+        .pointerInput(isAutoScrollActive, isAutoScrollPlaying) {
+          if (isAutoScrollActive && isAutoScrollPlaying) {
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.pressed }) {
+                  onPauseAutoScroll()
+                  break
+                }
               }
             }
           }
-        }
-      },
-    contentPadding = PaddingValues(vertical = (8f + 5f * s).dp, horizontal = 10.dp),
-    verticalArrangement = Arrangement.spacedBy((9f + 5f * s).dp)
-  ) {
-    itemsIndexed(
-      items = ayahs,
-      key = { _, item -> item.verseKey },
-      contentType = { _, _ -> "ayah_card" }
-    ) { _, ayah ->
-      val verseKey = ayah.verseKey
-      val isThisAyahActive = audioState.isAyahActive(verseKey)
-      val activeWordPos = audioState.activeWordForVerse(verseKey)
-      val isWordAudioActive = audioState.activeVerseKey == verseKey &&
-        (audioState.isPlaying || audioState.isBuffering || audioState.isSpeakingMeaning)
-      val itemToggleBookmark = remember(verseKey, onToggleBookmark) { { onToggleBookmark(ayah) } }
-      val itemToggleTafseer = remember(verseKey, onToggleAyahTafseer) { { onToggleAyahTafseer(verseKey) } }
-      val itemCloseTafseer = remember(verseKey, onCloseAyahTafseer) { { onCloseAyahTafseer(verseKey) } }
-      val itemRetryTafseer = remember(verseKey, onRetryAyahTafseer) { { onRetryAyahTafseer(verseKey) } }
-      val itemPlayWithMode = remember(verseKey, onPlayAyahWithMode) { { mode: AyahPlaybackLoopMode -> onPlayAyahWithMode(ayah, mode) } }
-      val itemTogglePlayPauseResume = remember(verseKey, onTogglePlayPauseResume) { { onTogglePlayPauseResume(ayah) } }
-      val itemTogglePlayAyah = remember(verseKey, onTogglePlayAyah) { { onTogglePlayAyah(ayah) } }
-      val itemSeekAyah = remember(verseKey, onSeekAyah) { { fraction: Float -> onSeekAyah(ayah, fraction) } }
-      val itemWordClick = remember(verseKey, onWordClick) { { word: WordTranslation -> onWordClick(ayah, word) } }
-      AyahCard(
-        ayah = ayah,
-        isBookmarked = bookmarkedKeys.contains(verseKey),
-        onToggleBookmark = itemToggleBookmark,
-        arabicFontSize = arabicFontSize,
-        translationFontSize = translationFontSize,
-        pageScale = pageScale,
-        mushafScript = mushafScript,
-        showTransliteration = showTransliteration,
-        translationOverride = translationOverrides[verseKey],
-        translationLabel = translationLabel,
-        translationLanguage = translationLanguage,
-        isLoadingTranslation = isLoadingTranslation,
-        translationErrorMessage = translationErrorMessage,
-        onRetryTranslation = onRetryTranslation,
-        isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
-        tafseerLabel = tafseerLabel,
-        tafseerShortName = tafseerShortName,
-        tafseerAuthor = tafseerAuthor,
-        tafseerText = tafsirOverrides[verseKey],
-        tafseerLanguage = tafseerLanguage,
-        isLoadingTafseer = loadingTafsirVerseKeys.contains(verseKey),
-        onToggleTafseer = itemToggleTafseer,
-        onCloseTafseer = itemCloseTafseer,
-        onRetryTafseer = itemRetryTafseer,
-        audioLoopMode = if (isThisAyahActive) audioState.loopMode else AyahPlaybackLoopMode.ONCE,
-        isAyahActive = isThisAyahActive,
-        isAyahPlaying = audioState.isAyahPlaying(verseKey),
-        isAyahBuffering = audioState.isAyahBuffering(verseKey),
-        isAyahPaused = audioState.isAyahPaused(verseKey),
-        audioProgress = if (isThisAyahActive) audioState.progress else 0f,
-        audioPositionMs = if (isThisAyahActive) audioState.currentPositionMs else 0L,
-        audioDurationMs = if (isThisAyahActive) audioState.durationMs else 0L,
-        activeWordPosition = activeWordPos,
-        isWordAudioActive = isWordAudioActive,
-        isSpeakingMeaning = audioState.activeVerseKey == verseKey && audioState.isSpeakingMeaning,
-        onPlayAyahWithMode = itemPlayWithMode,
-        onTogglePlayPauseResume = itemTogglePlayPauseResume,
-        onTogglePlayAyah = itemTogglePlayAyah,
-        onSeekAyah = itemSeekAyah,
-        onWordClick = itemWordClick
-      )
+        },
+      contentPadding = listContentPadding,
+      verticalArrangement = listVerticalArrangement
+    ) {
+      itemsIndexed(
+        items = ayahs.items,
+        key = { _, item -> item.verseKey },
+        contentType = { _, _ -> "ayah_card" }
+      ) { _, ayah ->
+        val verseKey = ayah.verseKey
+        val itemToggleBookmark = remember(verseKey, onToggleBookmark) { { onToggleBookmark(ayah) } }
+        val itemToggleTafseer = remember(verseKey, onToggleAyahTafseer) { { onToggleAyahTafseer(verseKey) } }
+        val itemCloseTafseer = remember(verseKey, onCloseAyahTafseer) { { onCloseAyahTafseer(verseKey) } }
+        val itemRetryTafseer = remember(verseKey, onRetryAyahTafseer) { { onRetryAyahTafseer(verseKey) } }
+        val itemPlayWithMode = remember(verseKey, onPlayAyahWithMode) { { mode: AyahPlaybackLoopMode -> onPlayAyahWithMode(ayah, mode) } }
+        val itemTogglePlayPauseResume = remember(verseKey, onTogglePlayPauseResume) { { onTogglePlayPauseResume(ayah) } }
+        val itemTogglePlayAyah = remember(verseKey, onTogglePlayAyah) { { onTogglePlayAyah(ayah) } }
+        val itemSeekAyah = remember(verseKey, onSeekAyah) { { fraction: Float -> onSeekAyah(ayah, fraction) } }
+        val itemWordClick = remember(verseKey, onWordClick) { { word: WordTranslation -> onWordClick(ayah, word) } }
+
+        AyahCard(
+          ayah = ayah,
+          isBookmarked = bookmarkedKeys.contains(verseKey),
+          onToggleBookmark = itemToggleBookmark,
+          arabicFontSize = arabicFontSize,
+          translationFontSize = translationFontSize,
+          pageScale = pageScale,
+          mushafScript = mushafScript,
+          showTransliteration = showTransliteration,
+          translationOverride = translationOverrides[verseKey],
+          translationLabel = translationLabel,
+          translationLanguage = translationLanguage,
+          isLoadingTranslation = isLoadingTranslation,
+          translationErrorMessage = translationErrorMessage,
+          onRetryTranslation = onRetryTranslation,
+          isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
+          tafseerLabel = tafseerLabel,
+          tafseerShortName = tafseerShortName,
+          tafseerAuthor = tafseerAuthor,
+          tafseerText = tafsirOverrides[verseKey],
+          tafseerLanguage = tafseerLanguage,
+          isLoadingTafseer = loadingTafsirVerseKeys.contains(verseKey),
+          onToggleTafseer = itemToggleTafseer,
+          onCloseTafseer = itemCloseTafseer,
+          onRetryTafseer = itemRetryTafseer,
+          onPlayAyahWithMode = itemPlayWithMode,
+          onTogglePlayPauseResume = itemTogglePlayPauseResume,
+          onTogglePlayAyah = itemTogglePlayAyah,
+          onSeekAyah = itemSeekAyah,
+          onWordClick = itemWordClick,
+          styles = cardStyles,
+          isNarrowCard = isNarrowCard,
+          audioStateProvider = audioStateProvider
+        )
+      }
     }
   }
 }
 
 @Composable
 private fun SwipeReaderView(
-  ayahs: List<com.example.model.Ayah>,
+  ayahs: ImmutableList<Ayah>,
   pagerState: PagerState,
-  bookmarkedKeys: Set<String>,
+  bookmarkedKeys: ImmutableSet<String>,
   arabicFontSize: Float,
   translationFontSize: Float,
   pageScale: Float,
   mushafScript: MushafScript,
   showTransliteration: Boolean,
-  translationOverrides: Map<String, String>,
+  translationOverrides: ImmutableMap<String, String>,
   translationLabel: String,
   translationLanguage: ReaderTextLanguage,
   isLoadingTranslation: Boolean,
   translationErrorMessage: String?,
   onRetryTranslation: () -> Unit,
-  expandedTafsirVerseKeys: Set<String>,
+  expandedTafsirVerseKeys: ImmutableSet<String>,
   tafseerLabel: String,
   tafseerShortName: String,
   tafseerAuthor: String,
-  tafsirOverrides: Map<String, String>,
+  tafsirOverrides: ImmutableMap<String, String>,
   tafseerLanguage: ReaderTextLanguage,
-  loadingTafsirVerseKeys: Set<String>,
+  loadingTafsirVerseKeys: ImmutableSet<String>,
   onToggleAyahTafseer: (String) -> Unit,
   onCloseAyahTafseer: (String) -> Unit,
   onRetryAyahTafseer: (String) -> Unit,
-  audioState: AudioPlaybackState,
-  onToggleBookmark: (com.example.model.Ayah) -> Unit,
-  onPlayAyahWithMode: (com.example.model.Ayah, AyahPlaybackLoopMode) -> Unit,
-  onTogglePlayPauseResume: (com.example.model.Ayah) -> Unit,
-  onTogglePlayAyah: (com.example.model.Ayah) -> Unit,
-  onSeekAyah: (com.example.model.Ayah, Float) -> Unit,
-  onWordClick: (com.example.model.Ayah, WordTranslation) -> Unit,
+  audioStateFlow: StateFlow<AudioPlaybackState>,
+  onToggleBookmark: (Ayah) -> Unit,
+  onPlayAyahWithMode: (Ayah, AyahPlaybackLoopMode) -> Unit,
+  onTogglePlayPauseResume: (Ayah) -> Unit,
+  onTogglePlayAyah: (Ayah) -> Unit,
+  onSeekAyah: (Ayah, Float) -> Unit,
+  onWordClick: (Ayah, WordTranslation) -> Unit,
   onPageChanged: (Int) -> Unit
 ) {
   val scope = rememberCoroutineScope()
+  val noorColors = LocalNoorColors.current
+  val audioStateHolder = audioStateFlow.collectAsStateWithLifecycle()
+  val audioStateProvider = remember(audioStateHolder) { { audioStateHolder.value } }
+  val cardStyles = rememberReaderCardStyles(pageScale = pageScale, noorColors = noorColors)
+  val s = cardStyles.s
 
   LaunchedEffect(pagerState) {
     snapshotFlow { pagerState.currentPage }
@@ -748,75 +901,77 @@ private fun SwipeReaderView(
         .fillMaxSize()
         .testTag("swipe_reader_view")
     ) {
-      HorizontalPager(
-        state = pagerState,
-        beyondViewportPageCount = 1,
-        key = { page -> ayahs.getOrNull(page)?.verseKey ?: page },
+      BoxWithConstraints(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth()
-      ) { page ->
-        val ayah = ayahs.getOrNull(page)
-        if (ayah != null) {
-          val s = pageScale.coerceIn(0.50f, 1.15f)
-          Box(
-            modifier = Modifier
-              .fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(vertical = (8f + 5f * s).dp, horizontal = 10.dp)
-          ) {
+      ) {
+        val isNarrowCard = (maxWidth - 20.dp - cardStyles.cardPaddingHorizontal * 2) < 335.dp
+
+        HorizontalPager(
+          state = pagerState,
+          beyondViewportPageCount = 1,
+          key = { page -> ayahs.getOrNull(page)?.verseKey ?: page },
+          modifier = Modifier.fillMaxSize()
+        ) { page ->
+          val ayah = ayahs.getOrNull(page)
+          if (ayah != null) {
             val verseKey = ayah.verseKey
-            val isThisAyahActive = audioState.isAyahActive(verseKey)
-            val activeWordPos = audioState.activeWordForVerse(verseKey)
-            val isWordAudioActive = audioState.activeVerseKey == verseKey &&
-              (audioState.isPlaying || audioState.isBuffering || audioState.isSpeakingMeaning)
-            AyahCard(
-              ayah = ayah,
-              isBookmarked = bookmarkedKeys.contains(verseKey),
-              onToggleBookmark = { onToggleBookmark(ayah) },
-              arabicFontSize = arabicFontSize,
-              translationFontSize = translationFontSize,
-              pageScale = pageScale,
-              mushafScript = mushafScript,
-              showTransliteration = showTransliteration,
-              translationOverride = translationOverrides[verseKey],
-              translationLabel = translationLabel,
-              translationLanguage = translationLanguage,
-              isLoadingTranslation = isLoadingTranslation,
-              translationErrorMessage = translationErrorMessage,
-              onRetryTranslation = onRetryTranslation,
-              isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
-              tafseerLabel = tafseerLabel,
-              tafseerShortName = tafseerShortName,
-              tafseerAuthor = tafseerAuthor,
-              tafseerText = tafsirOverrides[verseKey],
-              tafseerLanguage = tafseerLanguage,
-              isLoadingTafseer = loadingTafsirVerseKeys.contains(verseKey),
-              onToggleTafseer = { onToggleAyahTafseer(verseKey) },
-              onCloseTafseer = { onCloseAyahTafseer(verseKey) },
-              onRetryTafseer = { onRetryAyahTafseer(verseKey) },
-              audioLoopMode = audioState.loopMode,
-              isAyahActive = isThisAyahActive,
-              isAyahPlaying = audioState.isAyahPlaying(verseKey),
-              isAyahBuffering = audioState.isAyahBuffering(verseKey),
-              isAyahPaused = audioState.isAyahPaused(verseKey),
-              audioProgress = if (isThisAyahActive) audioState.progress else 0f,
-              audioPositionMs = if (isThisAyahActive) audioState.currentPositionMs else 0L,
-              audioDurationMs = if (isThisAyahActive) audioState.durationMs else 0L,
-              activeWordPosition = activeWordPos,
-              isWordAudioActive = isWordAudioActive,
-              isSpeakingMeaning = audioState.activeVerseKey == verseKey && audioState.isSpeakingMeaning,
-              onPlayAyahWithMode = { mode -> onPlayAyahWithMode(ayah, mode) },
-              onTogglePlayPauseResume = { onTogglePlayPauseResume(ayah) },
-              onTogglePlayAyah = { onTogglePlayAyah(ayah) },
-              onSeekAyah = { fraction -> onSeekAyah(ayah, fraction) },
-              onWordClick = { word -> onWordClick(ayah, word) }
-            )
+            val itemToggleBookmark = remember(verseKey, onToggleBookmark) { { onToggleBookmark(ayah) } }
+            val itemToggleTafseer = remember(verseKey, onToggleAyahTafseer) { { onToggleAyahTafseer(verseKey) } }
+            val itemCloseTafseer = remember(verseKey, onCloseAyahTafseer) { { onCloseAyahTafseer(verseKey) } }
+            val itemRetryTafseer = remember(verseKey, onRetryAyahTafseer) { { onRetryAyahTafseer(verseKey) } }
+            val itemPlayWithMode = remember(verseKey, onPlayAyahWithMode) { { mode: AyahPlaybackLoopMode -> onPlayAyahWithMode(ayah, mode) } }
+            val itemTogglePlayPauseResume = remember(verseKey, onTogglePlayPauseResume) { { onTogglePlayPauseResume(ayah) } }
+            val itemTogglePlayAyah = remember(verseKey, onTogglePlayAyah) { { onTogglePlayAyah(ayah) } }
+            val itemSeekAyah = remember(verseKey, onSeekAyah) { { fraction: Float -> onSeekAyah(ayah, fraction) } }
+            val itemWordClick = remember(verseKey, onWordClick) { { word: WordTranslation -> onWordClick(ayah, word) } }
+
+            Box(
+              modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = (8f + 5f * s).dp, horizontal = 10.dp)
+            ) {
+              AyahCard(
+                ayah = ayah,
+                isBookmarked = bookmarkedKeys.contains(verseKey),
+                onToggleBookmark = itemToggleBookmark,
+                arabicFontSize = arabicFontSize,
+                translationFontSize = translationFontSize,
+                pageScale = pageScale,
+                mushafScript = mushafScript,
+                showTransliteration = showTransliteration,
+                translationOverride = translationOverrides[verseKey],
+                translationLabel = translationLabel,
+                translationLanguage = translationLanguage,
+                isLoadingTranslation = isLoadingTranslation,
+                translationErrorMessage = translationErrorMessage,
+                onRetryTranslation = onRetryTranslation,
+                isTafseerExpanded = expandedTafsirVerseKeys.contains(verseKey),
+                tafseerLabel = tafseerLabel,
+                tafseerShortName = tafseerShortName,
+                tafseerAuthor = tafseerAuthor,
+                tafseerText = tafsirOverrides[verseKey],
+                tafseerLanguage = tafseerLanguage,
+                isLoadingTafseer = loadingTafsirVerseKeys.contains(verseKey),
+                onToggleTafseer = itemToggleTafseer,
+                onCloseTafseer = itemCloseTafseer,
+                onRetryTafseer = itemRetryTafseer,
+                onPlayAyahWithMode = itemPlayWithMode,
+                onTogglePlayPauseResume = itemTogglePlayPauseResume,
+                onTogglePlayAyah = itemTogglePlayAyah,
+                onSeekAyah = itemSeekAyah,
+                onWordClick = itemWordClick,
+                styles = cardStyles,
+                isNarrowCard = isNarrowCard,
+                audioStateProvider = audioStateProvider
+              )
+            }
           }
         }
       }
 
-      val noorColors = LocalNoorColors.current
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -856,9 +1011,9 @@ private fun SwipeReaderView(
 
             Box(
               modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(SwipeBadgeShape)
                 .background(noorColors.badgeBackground)
-                .border(1.dp, noorColors.badgeBorder, RoundedCornerShape(12.dp))
+                .border(1.dp, noorColors.badgeBorder, SwipeBadgeShape)
                 .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
               Text(

@@ -145,16 +145,34 @@ class ReaderTypographyAndSanitizerTest {
   @Test
   fun indoPakScriptApi_requestsOfficialTextIndopakNastaleeqAndPreservesAllWaqfAndPauseTokens() {
     val (chapterPrimary, chapterFallback) = com.example.data.repository.QuranIndoPakScriptApi.versesByChapterUrls(2)
-    org.junit.Assert.assertTrue(chapterPrimary.contains("fields=text_indopak_nastaleeq,text_uthmani"))
-    org.junit.Assert.assertTrue(chapterPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_uthmani,char_type_name"))
+    org.junit.Assert.assertTrue(chapterPrimary.contains("fields=text_indopak_nastaleeq,text_qpc_hafs,text_uthmani"))
+    org.junit.Assert.assertTrue(chapterPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_qpc_hafs,text_uthmani,char_type_name"))
+    org.junit.Assert.assertFalse(chapterPrimary.contains("mushaf=7"))
     org.junit.Assert.assertTrue(chapterFallback.contains("api.qurancdn.com/api/v4/verses/by_chapter/2"))
 
     val (juzPrimary, _) = com.example.data.repository.QuranIndoPakScriptApi.versesByJuzUrls(1)
     org.junit.Assert.assertTrue(juzPrimary.contains("verses/by_juz/1"))
-    org.junit.Assert.assertTrue(juzPrimary.contains("fields=text_indopak_nastaleeq,text_uthmani"))
-    org.junit.Assert.assertTrue(juzPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_uthmani,char_type_name"))
+    org.junit.Assert.assertTrue(juzPrimary.contains("fields=text_indopak_nastaleeq,text_qpc_hafs,text_uthmani"))
+    org.junit.Assert.assertTrue(juzPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_qpc_hafs,text_uthmani,char_type_name"))
+    org.junit.Assert.assertFalse(juzPrimary.contains("mushaf=7"))
 
-    assertEquals("_indopak_v2", com.example.data.repository.QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX)
+    val (fallbackChPrimary, fallbackChSecondary) =
+      com.example.data.repository.QuranIndoPakScriptApi.indopakNastaleeqChapterUrls(2)
+    org.junit.Assert.assertTrue(fallbackChPrimary.endsWith("/quran/verses/indopak_nastaleeq?chapter_number=2"))
+    org.junit.Assert.assertTrue(fallbackChSecondary.endsWith("/quran/verses/indopak_nastaleeq?chapter_number=2"))
+
+    val (fallbackJuzPrimary, _) =
+      com.example.data.repository.QuranIndoPakScriptApi.indopakNastaleeqJuzUrls(3)
+    org.junit.Assert.assertTrue(fallbackJuzPrimary.endsWith("/quran/verses/indopak_nastaleeq?juz_number=3"))
+
+    assertEquals(
+      "_qpc_hafs_v2",
+      com.example.data.repository.QuranIndoPakScriptApi.UTHMANI_CACHE_VERSION_SUFFIX
+    )
+    assertEquals(
+      "_indopak_nastaleeq_v5_qpc_hafs_v2",
+      com.example.data.repository.QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX
+    )
     assertEquals(
       "https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.ttf",
       com.example.ui.theme.IndoPakFontLoader.OFFICIAL_INDOPAK_TTF_URL
@@ -172,10 +190,12 @@ class ReaderTypographyAndSanitizerTest {
             "text_uthmani": "ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ ۛ فِيهِ ۛ",
             "text_indopak_nastaleeq": "ذٰلِكَ الْكِتٰبُ لَا رَیْبَ\u06DB\u06DA فِیْهِ\u0615",
             "words": [
-              { "id": 1, "position": 1, "char_type_name": "word", "text_uthmani": "رَيْبَ", "text_indopak_nastaleeq": "رَیْبَ\u06D8" },
-              { "id": 2, "position": 2, "char_type_name": "pause", "text_uthmani": "\u06DB", "text_indopak_nastaleeq": "\u06DB\u06DA" },
-              { "id": 3, "position": 3, "char_type_name": "word", "text_uthmani": "فِيهِ", "text_indopak_nastaleeq": "فِیْهِ\u0615" },
-              { "id": 4, "position": 4, "char_type_name": "end", "text_uthmani": "٢", "text_indopak_nastaleeq": "٢" }
+              { "id": 1, "position": 1, "char_type_name": "rub-el-hizb", "text_uthmani": "\u06DE", "text_indopak_nastaleeq": "\u06DE" },
+              { "id": 2, "position": 2, "char_type_name": "word", "text_uthmani": "رَيْبَ", "text_indopak_nastaleeq": "رَیْبَ\u06D8" },
+              { "id": 3, "position": 3, "char_type_name": "pause", "text_uthmani": "\u06DB", "text_indopak_nastaleeq": "\u06DB\u06DA" },
+              { "id": 4, "position": 4, "char_type_name": "word", "text_uthmani": "فِيهِ", "text_indopak_nastaleeq": "فِیْهِ\u0615" },
+              { "id": 5, "position": 5, "char_type_name": "sajdah", "text_uthmani": "\u06E9", "text_indopak_nastaleeq": "\u06E9" },
+              { "id": 6, "position": 6, "char_type_name": "end", "text_uthmani": "٢", "text_indopak_nastaleeq": "٢" }
             ]
           }
         ],
@@ -203,20 +223,197 @@ class ReaderTypographyAndSanitizerTest {
     val merged = com.example.data.repository.QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, parsed.verses)
     assertEquals(1, merged.size)
     val ayah = merged.first()
-    // End marker skipped, word + pause + word preserved
-    assertEquals(3, ayah.words.size)
-    assertEquals("رَیْبَ\u06D8", ayah.words[0].arabicIndopak)
-    assertEquals(1, ayah.words[0].position)
-    assertEquals("doubt", ayah.words[0].english)
-    org.junit.Assert.assertTrue(ayah.words[1].isPause)
-    assertEquals("\u06DB\u06DA", ayah.words[1].arabicIndopak)
-    assertEquals("فِیْهِ\u0615", ayah.words[2].arabicIndopak)
-    assertEquals(2, ayah.words[2].position)
-    assertEquals("in it", ayah.words[2].english)
-    // Uthmani preserved untouched
-    assertEquals("رَيْبَ", ayah.words[0].arabic)
-    // WordTimingCalculator skips pause tokens so audio sync aligns strictly with spoken words 1 & 2
+    // End marker skipped; rub-el-hizb + word + pause + word + sajdah preserved in original API order
+    assertEquals(5, ayah.words.size)
+    assertEquals(com.example.model.WordTranslation.CHAR_TYPE_RUB_EL_HIZB, ayah.words[0].charTypeName)
+    org.junit.Assert.assertTrue(ayah.words[0].isPause)
+    assertEquals("رَیْبَ\u06D8", ayah.words[1].arabicIndopak)
+    assertEquals(1, ayah.words[1].position)
+    assertEquals("doubt", ayah.words[1].english)
+    org.junit.Assert.assertTrue(ayah.words[2].isPause)
+    assertEquals("\u06DB\u06DA", ayah.words[2].arabicIndopak)
+    assertEquals("فِیْهِ\u0615", ayah.words[3].arabicIndopak)
+    assertEquals(2, ayah.words[3].position)
+    assertEquals("in it", ayah.words[3].english)
+    assertEquals(com.example.model.WordTranslation.CHAR_TYPE_SAJDAH, ayah.words[4].charTypeName)
+    org.junit.Assert.assertTrue(ayah.words[4].isPause)
+    // Uthmani falls back to text_uthmani when text_qpc_hafs is absent
+    assertEquals("رَيْبَ", ayah.words[1].arabic)
+    // WordTimingCalculator skips pause/sajdah/rub-el-hizb tokens so audio sync aligns strictly with spoken words 1 & 2
     val segments = com.example.audio.WordTimingCalculator.buildPhoneticFallbackSegments(ayah.words)
     assertEquals(listOf(1, 2), segments.map { it.wordPosition })
+
+    // Verify fallback /quran/verses/indopak_nastaleeq fills missing verse text verbatim (e.g. 2:253 trailing mark)
+    val fallbackJson = """
+      {
+        "verses": [
+          { "id": 260, "verse_key": "2:253", "text_indopak_nastaleeq": "وَلٰكِنَّ اللّٰهَ یَفْعَلُ مَا یُرِیْدُ \u06D8" }
+        ]
+      }
+    """.trimIndent()
+    val fallbackParsed = com.example.data.repository.QuranIndoPakScriptApi.parseIndopakNastaleeqVersesJson(fallbackJson)
+    assertEquals("وَلٰكِنَّ اللّٰهَ یَفْعَلُ مَا یُرِیْدُ \u06D8", fallbackParsed["2:253"])
+
+    val missingPrimary = mapOf(
+      "2:253" to com.example.data.repository.QuranIndoPakScriptApi.RemoteVerseScript(
+        verseKey = "2:253",
+        textIndopakNastaleeq = "",
+        textUthmani = "وَلَـٰكِنَّ ٱللَّهَ يَفْعَلُ مَا يُرِيدُ",
+        words = emptyList()
+      )
+    )
+    val supplemented = com.example.data.repository.QuranIndoPakScriptApi.supplementWithIndopakFallbackIfNeeded(
+      primary = missingPrimary,
+      fetchFallback = { fallbackParsed }
+    )
+    assertEquals("وَلٰكِنَّ اللّٰهَ یَفْعَلُ مَا یُرِیْدُ \u06D8", supplemented["2:253"]?.textIndopakNastaleeq)
+  }
+
+  @Test
+  fun uthmaniQpcHafs_pairsOfficialFontAndPreservesSilentAlifU06DFIn2_148() {
+    assertEquals(
+      "https://verses.quran.foundation/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.ttf",
+      com.example.ui.theme.UthmaniFontLoader.OFFICIAL_UTHMANI_TTF_URL
+    )
+    assertEquals(
+      "uthmanic_hafs_v18.ttf",
+      com.example.ui.theme.UthmaniFontLoader.CACHE_FILE_NAME
+    )
+
+    val qpcWord1 = "فَٱسۡتَبِقُوا\u06DF"
+    val qpcWord2 = "تَكُونُوا\u06DF"
+    val qpcVerse = "فَٱسۡتَبِقُوا\u06DF ٱلۡخَيۡرَٰتِ أَيۡنَ مَا تَكُونُوا\u06DF"
+    val sample2148Json = """
+      {
+        "verses": [
+          {
+            "verse_key": "2:148",
+            "text_qpc_hafs": "$qpcVerse",
+            "text_uthmani": "فَٱسْتَبِقُوا۟ ٱلْخَيْرَٰتِ أَيْنَ مَا تَكُونُوا۟",
+            "text_indopak_nastaleeq": "فَاسْتَبِقُوا الْخَیْرٰتِ",
+            "words": [
+              { "id": 101, "position": 1, "char_type_name": "word", "text_qpc_hafs": "$qpcWord1", "text_uthmani": "فَٱسْتَبِقُوا۟", "text_indopak_nastaleeq": "فَاسْتَبِقُوا" },
+              { "id": 102, "position": 2, "char_type_name": "word", "text_qpc_hafs": "$qpcWord2", "text_uthmani": "تَكُونُوا۟", "text_indopak_nastaleeq": "تَكُوْنُوْا" }
+            ]
+          }
+        ],
+        "pagination": { "next_page": null }
+      }
+    """.trimIndent()
+
+    val bundled = listOf(
+      com.example.model.Ayah(
+        surahNumber = 2,
+        ayahNumber = 148,
+        surahNameArabic = "البقرة",
+        surahNameEnglish = "Al-Baqarah",
+        juzNumber = 2,
+        arabicText = "فَٱسْتَبِقُوا۟ تَكُونُوا۟",
+        englishTranslation = "So race to all that is good; wherever you may be",
+        words = listOf(
+          com.example.model.WordTranslation(id = 1, position = 1, arabic = "فَٱسْتَبِقُوا۟", english = "So race"),
+          com.example.model.WordTranslation(id = 2, position = 2, arabic = "تَكُونُوا۟", english = "you may be")
+        )
+      )
+    )
+
+    val parsed = com.example.data.repository.QuranIndoPakScriptApi.parseVersesPageJson(sample2148Json)
+    val merged = com.example.data.repository.QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, parsed.verses)
+    val ayah = merged.first()
+
+    // Verbatim text_qpc_hafs with U+06DF strictly preserved (never stripped or altered)
+    assertEquals(qpcVerse, ayah.arabicTextFor(MushafScript.UTHMANI))
+    org.junit.Assert.assertTrue(ayah.arabicText.contains('\u06DF'))
+    assertEquals(qpcWord1, ayah.words[0].arabicFor(MushafScript.UTHMANI))
+    assertEquals(qpcWord2, ayah.words[1].arabicFor(MushafScript.UTHMANI))
+    org.junit.Assert.assertTrue(ayah.words[0].arabic.contains('\u06DF'))
+    org.junit.Assert.assertTrue(ayah.words[1].arabic.contains('\u06DF'))
+    // Indo-Pak untouched
+    assertEquals("فَاسْتَبِقُوا الْخَیْرٰتِ", ayah.arabicTextFor(MushafScript.INDOPAK))
+  }
+
+  @Test
+  fun indoPakMushafDisplayFormatter_handlesWaqfGapsExclusionsAndMedallionDeduplicationGlobally() {
+    val formatter = com.example.ui.theme.IndoPakMushafDisplayFormatter
+
+    // 1. Standalone Waqf tokens (check a)
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("\u06D8"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("\u06D6"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("\u06D7"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("\u06DB\u06DA"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("\uE005"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u0615"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u0617"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u06D9"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u06DA"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u06DB"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("\u06DC"))
+
+    // 2. Word-attached trailing Waqf (check b)
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("اللّٰهُ\u06D8"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("بَلٰى\u06D6"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("فِیْهِ\u0615\u06E6"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.WIDE, formatter.detectWaqfGap("کَلِمَةً\uE006"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("رَیْبَ\u06DB"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("تَقُوۡلُوۡنَ\u06D9"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.SINGLE, formatter.detectWaqfGap("نَـصۡرًا\u200B\u06DA\u200F"))
+
+    // 3. Mid-word Tajweed marks MUST NOT trigger Waqf spacing
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.NONE, formatter.detectWaqfGap("قَوۡمً\u06E2ا"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.NONE, formatter.detectWaqfGap("فَٱسۡتَبِقُوا\u06DF"))
+    assertEquals(com.example.ui.theme.IndoPakMushafDisplayFormatter.WaqfGapKind.NONE, formatter.detectWaqfGap("الْعٰلَمِیْنَ"))
+
+    // 4. Placeholder dimensions (1.25em wide, 0.90em single, 0.30em medallion, height = 1.sp)
+    assertEquals(1.25f, formatter.inlineContentMap[formatter.INLINE_GAP_WIDE_ID]!!.placeholder.width.value, 0.001f)
+    assertEquals(0.90f, formatter.inlineContentMap[formatter.INLINE_GAP_SINGLE_ID]!!.placeholder.width.value, 0.001f)
+    assertEquals(0.30f, formatter.inlineContentMap[formatter.INLINE_GAP_MEDALLION_ID]!!.placeholder.width.value, 0.001f)
+    assertEquals(1f, formatter.inlineContentMap[formatter.INLINE_GAP_WIDE_ID]!!.placeholder.height.value, 0.001f)
+
+    // 5. Inline spacer sits immediately AFTER Waqf mark and BEFORE space + next word;
+    //    when NO built-in medallion exists, fallback gold (2) badge is shown.
+    val noMedallionFormatted = formatter.formatForCompose(
+      rawText = "ذٰلِكَ الْكِتٰبُ لَا رَیْبَ\u06D8 فِیْهِ\u06DB هُدًی",
+      fallbackVerseEndNumber = "(2)"
+    )
+    org.junit.Assert.assertFalse(noMedallionFormatted.hasBuiltInMedallion)
+    org.junit.Assert.assertTrue(noMedallionFormatted.annotatedString.text.contains("(2)"))
+    val inlineAnns = noMedallionFormatted.annotatedString.getStringAnnotations(
+      tag = "androidx.compose.foundation.text.inlineContent",
+      start = 0,
+      end = noMedallionFormatted.annotatedString.length
+    )
+    assertEquals(listOf(formatter.INLINE_GAP_WIDE_ID, formatter.INLINE_GAP_SINGLE_ID), inlineAnns.map { it.item })
+    // Verify placeholder sits immediately before the space separating the next word
+    assertEquals(' ', noMedallionFormatted.annotatedString.text[inlineAnns[0].end])
+    assertEquals(' ', noMedallionFormatted.annotatedString.text[inlineAnns[1].end])
+
+    // 6. Built-in medallion deduplication: standalone PUA / Arabic-Indic digits / \u06DD suppresses duplicate (253)
+    //    and inserts 0.30.em breathing spacer before the medallion.
+    val withStandaloneMedallion = formatter.formatForCompose(
+      rawText = "وَلٰكِنَّ اللّٰهَ یَفْعَلُ مَا یُرِیْدُ \uE0FD",
+      fallbackVerseEndNumber = "(253)"
+    )
+    org.junit.Assert.assertTrue(withStandaloneMedallion.hasBuiltInMedallion)
+    org.junit.Assert.assertFalse(withStandaloneMedallion.annotatedString.text.contains("(253)"))
+    val medallionAnns = withStandaloneMedallion.annotatedString.getStringAnnotations(
+      tag = "androidx.compose.foundation.text.inlineContent",
+      start = 0,
+      end = withStandaloneMedallion.annotatedString.length
+    )
+    assertEquals(listOf(formatter.INLINE_GAP_MEDALLION_ID), medallionAnns.map { it.item })
+
+    // 7. Attached built-in medallion (\u06DD + Arabic-Indic digit) also deduplicates cleanly
+    val withAttachedMedallion = formatter.formatForCompose(
+      rawText = "الْحَمْدُ لِلّٰهِ رَبِّ الْعٰلَمِیْنَ\u06DD١",
+      fallbackVerseEndNumber = "(1)"
+    )
+    org.junit.Assert.assertTrue(withAttachedMedallion.hasBuiltInMedallion)
+    org.junit.Assert.assertFalse(withAttachedMedallion.annotatedString.text.contains("(1)"))
+    val attachedAnns = withAttachedMedallion.annotatedString.getStringAnnotations(
+      tag = "androidx.compose.foundation.text.inlineContent",
+      start = 0,
+      end = withAttachedMedallion.annotatedString.length
+    )
+    assertEquals(listOf(formatter.INLINE_GAP_MEDALLION_ID), attachedAnns.map { it.item })
   }
 }

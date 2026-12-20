@@ -82,6 +82,7 @@ enum class MushafPaperMode(val label: String) {
   MIDNIGHT_NAVY("Midnight Navy")
 }
 
+@androidx.compose.runtime.Immutable
 data class TranslationLanguage(
   val code: String,
   val displayName: String,
@@ -89,6 +90,7 @@ data class TranslationLanguage(
   val isAvailable: Boolean = true
 )
 
+@androidx.compose.runtime.Immutable
 data class LastReadPosition(
   val juzNumber: Int = 1,
   val surahNumber: Int = 1,

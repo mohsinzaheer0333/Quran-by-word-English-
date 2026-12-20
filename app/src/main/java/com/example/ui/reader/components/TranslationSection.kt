@@ -30,7 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,6 +132,13 @@ fun TranslationSection(
     else -> 11.5f
   }
   val labelAlpha = if (isUrduLabel) 0.46f else 0.48f
+  val labelColor = remember(noorColors.mutedText, labelAlpha) {
+    noorColors.mutedText.copy(alpha = labelAlpha)
+  }
+  val baseTextStyle = LocalTextStyle.current
+  val urduTextStyle = remember(baseTextStyle) {
+    baseTextStyle.copy(platformStyle = UrduPlatformTextStyle)
+  }
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -158,8 +168,8 @@ fun TranslationSection(
             fontSize = labelSizeSp.sp,
             lineHeight = labelLineHeightSp.sp,
             fontWeight = FontWeight.Normal,
-            color = noorColors.mutedText.copy(alpha = labelAlpha),
-            style = if (isUrduLabel) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+            color = labelColor,
+            style = if (isUrduLabel) urduTextStyle else baseTextStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -203,7 +213,7 @@ fun TranslationSection(
           lineHeight = lineHeightSp.sp,
           color = MaterialTheme.colorScheme.onSurface,
           textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
-          style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+          style = if (isUrdu) urduTextStyle else baseTextStyle,
           modifier = Modifier.fillMaxWidth()
         )
       }
@@ -235,6 +245,13 @@ fun TafseerSection(
   verseTag: String = "",
   modifier: Modifier = Modifier
 ) {
+  // Fast-path: never allocate AnimatedVisibility transition state on collapsed scrolling cards
+  var everExpanded by remember { mutableStateOf(visible) }
+  if (visible && !everExpanded) {
+    everExpanded = true
+  }
+  if (!everExpanded) return
+
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold

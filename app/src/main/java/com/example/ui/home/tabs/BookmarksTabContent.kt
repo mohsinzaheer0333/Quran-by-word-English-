@@ -32,10 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BookmarkEntity
 import com.example.model.MushafScript
+import com.example.ui.theme.IndoPakMushafDisplayFormatter
+import com.example.ui.theme.LocalIndoPakFontFamily
 import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.quranFontFamily
@@ -262,15 +266,35 @@ fun BookmarksTabContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-              text = bookmark.arabicTextPreview,
-              fontFamily = mushafScript.quranFontFamily(),
-              fontWeight = mushafScript.quranFontWeight(),
-              fontSize = 20.sp,
-              color = if (noorColors.isDark) noorColors.fullAyahArabicText else MaterialTheme.colorScheme.primary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
+            if (mushafScript == MushafScript.INDOPAK) {
+              val formattedBookmark = remember(bookmark.arabicTextPreview) {
+                IndoPakMushafDisplayFormatter.formatForCompose(rawText = bookmark.arabicTextPreview)
+              }
+              Text(
+                text = formattedBookmark.annotatedString,
+                inlineContent = formattedBookmark.inlineContent,
+                fontFamily = LocalIndoPakFontFamily.current,
+                fontWeight = FontWeight.Normal,
+                fontSize = 20.sp,
+                lineHeight = (20f * 2.05f).sp,
+                color = if (noorColors.isDark) noorColors.fullAyahArabicText else MaterialTheme.colorScheme.primary,
+                style = LocalTextStyle.current.copy(
+                  platformStyle = PlatformTextStyle(includeFontPadding = true)
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            } else {
+              Text(
+                text = bookmark.arabicTextPreview,
+                fontFamily = mushafScript.quranFontFamily(),
+                fontWeight = mushafScript.quranFontWeight(),
+                fontSize = 20.sp,
+                color = if (noorColors.isDark) noorColors.fullAyahArabicText else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

@@ -21,12 +21,6 @@ val KfgqpcUthmanicFontFamily = FontFamily(
   Font(R.font.kfgqpc_uthmanic_hafs, FontWeight.Bold)
 )
 
-// Fallback Uthmanic Quran font
-val AmiriQuranFontFamily = FontFamily(
-  Font(R.font.amiri_quran, FontWeight.Normal),
-  Font(R.font.amiri_quran, FontWeight.Bold)
-)
-
 // Official Quran.com Indo-Pak Mushaf font (indopak-nastaleeq-waqf-lazim-v4.2.1)
 val IndoPakMushafFontFamily = FontFamily(
   Font(R.font.indopak_mushaf, FontWeight.Normal),
@@ -57,7 +51,7 @@ val MerriweatherFontFamily = FontFamily(
 )
 
 fun MushafScript.quranFontFamily(): FontFamily = when (this) {
-  MushafScript.UTHMANI -> KfgqpcUthmanicFontFamily
+  MushafScript.UTHMANI -> UthmaniFontLoader.uthmaniFontFamily.value
   MushafScript.INDOPAK -> IndoPakFontLoader.indoPakFontFamily.value
 }
 

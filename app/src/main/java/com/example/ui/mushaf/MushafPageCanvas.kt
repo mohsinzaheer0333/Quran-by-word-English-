@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -48,7 +50,9 @@ import com.example.model.MushafScript
 import com.example.model.MushafToken
 import com.example.model.SurahInfo
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.quranFontFamily
+import com.example.ui.theme.IndoPakMushafDisplayFormatter
+import com.example.ui.theme.LocalIndoPakFontFamily
+import com.example.ui.theme.LocalUthmaniFontFamily
 import com.example.ui.theme.quranFontWeight
 
 private val CreamPaperBg = Color(0xFFFFFDF7)
@@ -99,8 +103,8 @@ fun MushafPageCanvas(
 
   val primarySurah = surahsByNumber[page.primarySurahNumber]
   val juzInfo = juzByNumber[page.juzNumber]
-  val fontFamily = script.quranFontFamily()
-  val fontWeight = script.quranFontWeight()
+  val fontFamily = if (isIndoPak) LocalIndoPakFontFamily.current else LocalUthmaniFontFamily.current
+  val fontWeight = if (isIndoPak) FontWeight.Normal else script.quranFontWeight()
 
   Box(
     modifier = modifier
@@ -346,7 +350,8 @@ fun MushafPageCanvas(
                           markerColor = goldMarker,
                           tajweedEnabled = tajweedEnabled,
                           tajweedPalette = tajweedPalette,
-                          isOpeningOrShortPage = page.pageNumber <= 2
+                          isOpeningOrShortPage = page.pageNumber <= 2,
+                          isIndoPak = isIndoPak
                         )
                       }
 
@@ -471,7 +476,8 @@ private fun MushafJustifiedLine(
   markerColor: Color,
   tajweedEnabled: Boolean,
   tajweedPalette: TajweedPalette,
-  isOpeningOrShortPage: Boolean
+  isOpeningOrShortPage: Boolean,
+  isIndoPak: Boolean = false
 ) {
   if (tokens.isEmpty()) return
 
@@ -480,7 +486,7 @@ private fun MushafJustifiedLine(
   val minWordGapPx = with(density) { 2.5.dp.toPx() }
 
   // Compute exact auto-fitted font size & whether line should be justified or centered
-  val layoutResult = remember(tokens, maxWidthPx, baseFontSizeSp, fontFamily, fontWeight) {
+  val layoutResult = remember(tokens, maxWidthPx, baseFontSizeSp, fontFamily, fontWeight, isIndoPak) {
     fun measureLineWidth(fontSp: Float): Float {
       val wordStyle = TextStyle(
         fontFamily = fontFamily,
@@ -492,15 +498,24 @@ private fun MushafJustifiedLine(
         fontSize = (fontSp * 0.72f).sp,
         fontWeight = FontWeight.Normal
       )
+      val fontPx = with(density) { fontSp.sp.toPx() }
       var total = 0f
       for (token in tokens) {
         val w = when (token) {
-          is MushafToken.Word -> textMeasurer.measure(
-            text = token.text,
-            style = wordStyle,
-            maxLines = 1,
-            softWrap = false
-          ).size.width.toFloat()
+          is MushafToken.Word -> {
+            val baseW = textMeasurer.measure(
+              text = token.text,
+              style = wordStyle,
+              maxLines = 1,
+              softWrap = false
+            ).size.width.toFloat()
+            val waqfExtra = if (isIndoPak) {
+              IndoPakMushafDisplayFormatter.detectWaqfGap(token.text).widthEm * fontPx
+            } else {
+              0f
+            }
+            baseW + waqfExtra
+          }
           is MushafToken.AyahEnd -> textMeasurer.measure(
             text = formatCompactAyahMarker(token.ayahNumber),
             style = markerStyle,
@@ -565,7 +580,24 @@ private fun MushafJustifiedLine(
         when (token) {
           is MushafToken.Word -> {
             val colored = tajweedWordMap[tokenIdx]
-            if (colored != null) {
+            if (isIndoPak) {
+              val formattedToken = remember(token.text, colored) {
+                IndoPakMushafDisplayFormatter.formatMushafLineToken(token.text, colored)
+              }
+              Text(
+                text = formattedToken,
+                inlineContent = IndoPakMushafDisplayFormatter.inlineContentMap,
+                fontFamily = fontFamily,
+                fontSize = fittedSp.sp,
+                fontWeight = fontWeight,
+                color = inkColor,
+                style = LocalTextStyle.current.copy(
+                  platformStyle = PlatformTextStyle(includeFontPadding = true)
+                ),
+                maxLines = 1,
+                softWrap = false
+              )
+            } else if (colored != null) {
               Text(
                 text = colored,
                 fontFamily = fontFamily,

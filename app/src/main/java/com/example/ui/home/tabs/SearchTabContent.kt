@@ -42,9 +42,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +62,8 @@ import com.example.ui.home.components.SmartAyahJumpBanner
 import com.example.ui.home.components.SmartAyahJumpMatch
 import com.example.ui.home.components.SmartAyahJumpParser
 import com.example.ui.home.components.SurahCard
+import com.example.ui.theme.IndoPakMushafDisplayFormatter
+import com.example.ui.theme.LocalIndoPakFontFamily
 import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.MerriweatherFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -421,16 +425,39 @@ private fun SearchResultCard(
     Spacer(modifier = Modifier.height(10.dp))
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-      Text(
-        text = ayah.arabicTextFor(mushafScript),
-        fontFamily = mushafScript.quranFontFamily(),
-        fontWeight = mushafScript.quranFontWeight(),
-        fontSize = 21.sp,
-        lineHeight = (21f * mushafScript.lineHeightMultiplier()).sp,
-        color = noorColors.fullAyahArabicText,
-        textAlign = TextAlign.Right,
-        modifier = Modifier.fillMaxWidth()
-      )
+      if (mushafScript == MushafScript.INDOPAK) {
+        val rawIndoPak = remember(ayah.arabicTextIndopak, ayah.arabicText, ayah.words) {
+          IndoPakMushafDisplayFormatter.resolveIndoPakVerseText(ayah)
+        }
+        val formattedIndoPak = remember(rawIndoPak) {
+          IndoPakMushafDisplayFormatter.formatForCompose(rawText = rawIndoPak)
+        }
+        Text(
+          text = formattedIndoPak.annotatedString,
+          inlineContent = formattedIndoPak.inlineContent,
+          fontFamily = LocalIndoPakFontFamily.current,
+          fontWeight = FontWeight.Normal,
+          fontSize = 21.sp,
+          lineHeight = (21f * 2.10f).sp,
+          color = noorColors.fullAyahArabicText,
+          textAlign = TextAlign.Right,
+          style = LocalTextStyle.current.copy(
+            platformStyle = PlatformTextStyle(includeFontPadding = true)
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+      } else {
+        Text(
+          text = ayah.arabicTextFor(mushafScript),
+          fontFamily = mushafScript.quranFontFamily(),
+          fontWeight = mushafScript.quranFontWeight(),
+          fontSize = 21.sp,
+          lineHeight = (21f * mushafScript.lineHeightMultiplier()).sp,
+          color = noorColors.fullAyahArabicText,
+          textAlign = TextAlign.Right,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
     }
 
     Spacer(modifier = Modifier.height(8.dp))
