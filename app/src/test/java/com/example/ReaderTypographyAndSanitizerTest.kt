@@ -141,4 +141,82 @@ class ReaderTypographyAndSanitizerTest {
       blocks[3].body
     )
   }
+
+  @Test
+  fun indoPakScriptApi_requestsOfficialTextIndopakNastaleeqAndPreservesAllWaqfAndPauseTokens() {
+    val (chapterPrimary, chapterFallback) = com.example.data.repository.QuranIndoPakScriptApi.versesByChapterUrls(2)
+    org.junit.Assert.assertTrue(chapterPrimary.contains("fields=text_indopak_nastaleeq,text_uthmani"))
+    org.junit.Assert.assertTrue(chapterPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_uthmani,char_type_name"))
+    org.junit.Assert.assertTrue(chapterFallback.contains("api.qurancdn.com/api/v4/verses/by_chapter/2"))
+
+    val (juzPrimary, _) = com.example.data.repository.QuranIndoPakScriptApi.versesByJuzUrls(1)
+    org.junit.Assert.assertTrue(juzPrimary.contains("verses/by_juz/1"))
+    org.junit.Assert.assertTrue(juzPrimary.contains("fields=text_indopak_nastaleeq,text_uthmani"))
+    org.junit.Assert.assertTrue(juzPrimary.contains("words=true&word_fields=text_indopak_nastaleeq,text_uthmani,char_type_name"))
+
+    assertEquals("_indopak_v2", com.example.data.repository.QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX)
+    assertEquals(
+      "https://verses.quran.foundation/fonts/quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.ttf",
+      com.example.ui.theme.IndoPakFontLoader.OFFICIAL_INDOPAK_TTF_URL
+    )
+    assertEquals(
+      "indopak_nastaleeq_waqf_lazim.ttf",
+      com.example.ui.theme.IndoPakFontLoader.CACHE_FILE_NAME
+    )
+
+    val sampleJson = """
+      {
+        "verses": [
+          {
+            "verse_key": "2:2",
+            "text_uthmani": "ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ ۛ فِيهِ ۛ",
+            "text_indopak_nastaleeq": "ذٰلِكَ الْكِتٰبُ لَا رَیْبَ\u06DB\u06DA فِیْهِ\u0615",
+            "words": [
+              { "id": 1, "position": 1, "char_type_name": "word", "text_uthmani": "رَيْبَ", "text_indopak_nastaleeq": "رَیْبَ\u06D8" },
+              { "id": 2, "position": 2, "char_type_name": "pause", "text_uthmani": "\u06DB", "text_indopak_nastaleeq": "\u06DB\u06DA" },
+              { "id": 3, "position": 3, "char_type_name": "word", "text_uthmani": "فِيهِ", "text_indopak_nastaleeq": "فِیْهِ\u0615" },
+              { "id": 4, "position": 4, "char_type_name": "end", "text_uthmani": "٢", "text_indopak_nastaleeq": "٢" }
+            ]
+          }
+        ],
+        "pagination": { "next_page": null }
+      }
+    """.trimIndent()
+
+    val bundled = listOf(
+      com.example.model.Ayah(
+        surahNumber = 2,
+        ayahNumber = 2,
+        surahNameArabic = "البقرة",
+        surahNameEnglish = "Al-Baqarah",
+        juzNumber = 1,
+        arabicText = "رَيْبَ فِيهِ",
+        englishTranslation = "No doubt in it",
+        words = listOf(
+          com.example.model.WordTranslation(id = 10, position = 1, arabic = "رَيْبَ", english = "doubt"),
+          com.example.model.WordTranslation(id = 11, position = 2, arabic = "فِيهِ", english = "in it")
+        )
+      )
+    )
+
+    val parsed = com.example.data.repository.QuranIndoPakScriptApi.parseVersesPageJson(sampleJson)
+    val merged = com.example.data.repository.QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, parsed.verses)
+    assertEquals(1, merged.size)
+    val ayah = merged.first()
+    // End marker skipped, word + pause + word preserved
+    assertEquals(3, ayah.words.size)
+    assertEquals("رَیْبَ\u06D8", ayah.words[0].arabicIndopak)
+    assertEquals(1, ayah.words[0].position)
+    assertEquals("doubt", ayah.words[0].english)
+    org.junit.Assert.assertTrue(ayah.words[1].isPause)
+    assertEquals("\u06DB\u06DA", ayah.words[1].arabicIndopak)
+    assertEquals("فِیْهِ\u0615", ayah.words[2].arabicIndopak)
+    assertEquals(2, ayah.words[2].position)
+    assertEquals("in it", ayah.words[2].english)
+    // Uthmani preserved untouched
+    assertEquals("رَيْبَ", ayah.words[0].arabic)
+    // WordTimingCalculator skips pause tokens so audio sync aligns strictly with spoken words 1 & 2
+    val segments = com.example.audio.WordTimingCalculator.buildPhoneticFallbackSegments(ayah.words)
+    assertEquals(listOf(1, 2), segments.map { it.wordPosition })
+  }
 }

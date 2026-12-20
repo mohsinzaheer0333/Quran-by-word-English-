@@ -74,7 +74,7 @@ import com.example.model.ReadingMode
 import com.example.model.WordTranslation
 import com.example.ui.reader.components.AyahCard
 import com.example.ui.reader.components.QariDropdownFlyoutOverlay
-import com.example.ui.reader.components.ReaderZoomPopoverDialog
+import com.example.ui.reader.components.ReaderZoomPopoverOverlay
 import com.example.ui.reader.components.Style4EMiniToast
 import com.example.ui.reader.components.Style4EReaderStickyHeader
 import com.example.ui.reader.components.TafseerCascadingFlyoutOverlay
@@ -510,18 +510,14 @@ fun QuranReaderScreen(
       modifier = Modifier.align(Alignment.BottomCenter)
     )
 
-    // `Aa` Zoom Popover (`winZoom`, `214.dp` wide)
-    if (showZoomPopover) {
-      ReaderZoomPopoverDialog(
-        pageScale = uiState.pageScale,
-        onScaleChange = { scale -> viewModel.setPageScale(scale) },
-        onReset = {
-          viewModel.resetPageScale()
-          showMiniToast("Zoom reset to 100%")
-        },
-        onDismiss = { showZoomPopover = false }
-      )
-    }
+    // `Aa` Zoom Popover (`240.dp` wide, top-right aligned, `50%`–`115%`, default `80%`)
+    ReaderZoomPopoverOverlay(
+      visible = showZoomPopover,
+      anchorTopPadding = stickyHeaderHeightDp,
+      pageScale = uiState.pageScale,
+      onScaleChange = { scale -> viewModel.setPageScale(scale) },
+      onDismiss = { showZoomPopover = false }
+    )
   }
 }
 
@@ -612,7 +608,8 @@ private fun ContinuousReaderView(
     }
   }
 
-  // Exact Style 4E outer padding `10.dp`, card gap `10.dp`
+  // Exact scalable feed padding (`vertical = (8 + 5 * s).dp`, `horizontal = 10.dp`) and card gap (`(9 + 5 * s).dp`)
+  val s = pageScale.coerceIn(0.50f, 1.15f)
   LazyColumn(
     state = listState,
     modifier = Modifier
@@ -631,8 +628,8 @@ private fun ContinuousReaderView(
           }
         }
       },
-    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 76.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp)
+    contentPadding = PaddingValues(vertical = (8f + 5f * s).dp, horizontal = 10.dp),
+    verticalArrangement = Arrangement.spacedBy((9f + 5f * s).dp)
   ) {
     itemsIndexed(
       items = ayahs,
@@ -761,11 +758,12 @@ private fun SwipeReaderView(
       ) { page ->
         val ayah = ayahs.getOrNull(page)
         if (ayah != null) {
+          val s = pageScale.coerceIn(0.50f, 1.15f)
           Box(
             modifier = Modifier
               .fillMaxSize()
               .verticalScroll(rememberScrollState())
-              .padding(10.dp)
+              .padding(vertical = (8f + 5f * s).dp, horizontal = 10.dp)
           ) {
             val verseKey = ayah.verseKey
             val isThisAyahActive = audioState.isAyahActive(verseKey)

@@ -48,7 +48,7 @@ data class ReaderUiState(
   val autoScrollSpeed: Float = 2.0f,
   val arabicFontSize: Float = 32f,
   val translationFontSize: Float = 15f,
-  val pageScale: Float = 1.0f,
+  val pageScale: Float = 0.80f,
   val selectedLanguage: String = "en",
   val mushafScript: MushafScript = MushafScript.UTHMANI,
   val showWordTransliteration: Boolean = false,
@@ -310,7 +310,7 @@ class ReaderViewModel(
   }
 
   fun resetPageScale() {
-    preferencesRepository.setPageScale(1.0f)
+    preferencesRepository.setPageScale(0.80f)
   }
 
   fun selectTranslationBook(book: TranslationBook) {

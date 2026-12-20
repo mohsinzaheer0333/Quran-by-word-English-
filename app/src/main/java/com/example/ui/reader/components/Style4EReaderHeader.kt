@@ -45,9 +45,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,6 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.QuranAudioUrls
+import com.example.model.AppTheme
 import com.example.ui.reader.ReaderTextLanguage
 import com.example.ui.theme.CrescentThemeCyclePillButton
 import com.example.ui.theme.LocalNoorColors
@@ -80,18 +86,33 @@ import kotlin.math.abs
 private val BackBtnShape = RoundedCornerShape(7.dp)
 private val TopPillShape = RoundedCornerShape(6.dp)
 private val CapsuleCtrlShape = RoundedCornerShape(4.dp)
-private val SatinTileShape = RoundedCornerShape(7.dp)
+private val SatinTileShape = RoundedCornerShape(6.dp)
 private val MiniToastShape = RoundedCornerShape(999.dp)
 
-private val Style4EGold = Color(0xFFB6862C)
-private val LightSatinStart = Color(0xFFFAF9F6)
-private val LightSatinEnd = Color(0xFFF2EFE8)
-private val LightSatinOpenStart = Color(0xFFFFFDF8)
-private val LightSatinOpenEnd = Color(0xFFFAF1DD)
-private val LightSatinBevel = Color(0xFFDCD5C6)
-private val LightSpeedStart = Color(0xFFFCF7EB)
-private val LightSpeedEnd = Color(0xFFF5E8CA)
-private val HeaderBoxFixedHeight = 38.dp
+private val Style4EGold = Color(0xFFB08538)
+private val Style4EOpenBorder = Color(0x73B08538)
+private val Style4EDividerColor = Color(0x38B08538)
+private val Style4ESpeedBgColor = Color(0x12B08538)
+
+private val IvoryTileStart = Color(0xFFFDFBF7)
+private val IvoryTileEnd = Color(0xFFF5F1E8)
+private val IvoryTileOpenStart = Color(0xFFFFFDF8)
+private val IvoryTileOpenEnd = Color(0xFFFAF1DC)
+private val IvoryLineStrong = Color(0xFFD5CEBF)
+
+private val NavyTileStart = Color(0xFF1A263B)
+private val NavyTileEnd = Color(0xFF141E30)
+private val NavyTileOpenStart = Color(0xFF22304A)
+private val NavyTileOpenEnd = Color(0xFF1A253B)
+private val NavyLineStrong = Color(0xFF0A111D)
+
+private val DarkTileStart = Color(0xFF262626)
+private val DarkTileEnd = Color(0xFF1F1F1F)
+private val DarkTileOpenStart = Color(0xFF302B22)
+private val DarkTileOpenEnd = Color(0xFF26211A)
+private val DarkLineStrong = Color(0xFF121212)
+
+private val HeaderBoxFixedHeight = 34.dp
 private val HeaderCompactPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
 private val HeaderCompactLineHeightStyle = LineHeightStyle(
   alignment = LineHeightStyle.Alignment.Center,
@@ -224,7 +245,7 @@ fun Style4EReaderStickyHeader(
           horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
           // `Aa` Zoom button (`tp`): height 24.dp, hPad 6.dp, radius 6.dp, 11.sp Medium
-          val isZoomHighlighted = isZoomOpen || abs(pageScale - 1.0f) > 0.01f
+          val isZoomHighlighted = isZoomOpen || abs(pageScale - 0.80f) > 0.01f
           Box(
             modifier = Modifier
               .height(24.dp)
@@ -279,15 +300,15 @@ fun Style4EReaderStickyHeader(
         }
       }
 
-      // HEADER ROW 2 (`s4e-row` — 3 LOCKED 46.dp STYLE 4E SATIN BOXES)
+      // HEADER ROW 2 (`.ctrl-row` — 3 SLIM FIXED `34.dp` STYLE 4E SATIN BOXES)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = 2.dp, start = 10.dp, end = 10.dp, bottom = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+          .padding(top = 1.dp, start = 10.dp, end = 10.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Box 1 (`Tafseer` — weight 0.92f, fixed 46.dp height)
+        // Box 1 (`Tafseer` — weight 0.94f, strict 34.dp height)
         Style4ESatinTile(
           label = "Tafseer",
           value = tafseerValue,
@@ -296,12 +317,12 @@ fun Style4EReaderStickyHeader(
           isOpen = isTafseerMenuOpen,
           onClick = onOpenTafseerMenu,
           modifier = Modifier
-            .weight(0.92f)
+            .weight(0.94f)
             .height(HeaderBoxFixedHeight)
             .testTag("reader_tafseer_pill")
         )
 
-        // Box 2 (`Translation` — weight 1.02f, fixed 46.dp height)
+        // Box 2 (`Translation` — weight 1.02f, strict 34.dp height)
         Style4ESatinTile(
           label = "Translation",
           value = translationValue,
@@ -315,7 +336,7 @@ fun Style4EReaderStickyHeader(
             .testTag("reader_translation_pill")
         )
 
-        // Box 3 (Unified `Qari | Spd` satin box — weight 1.32f, fixed 46.dp height)
+        // Box 3 (Unified `Qari | Spd` satin box — weight 1.34f, strict 34.dp height)
         Style4EUnifiedQariSpeedBox(
           qariValue = qariValue,
           isQariOpen = isQariMenuOpen,
@@ -323,7 +344,7 @@ fun Style4EReaderStickyHeader(
           onOpenQari = onOpenQariSelector,
           onCycleSpeed = onCyclePlaybackSpeed,
           modifier = Modifier
-            .weight(1.32f)
+            .weight(1.34f)
             .height(HeaderBoxFixedHeight)
         )
       }
@@ -367,7 +388,7 @@ private fun Style4EAutoScrollControl(
       .clip(TopPillShape)
       .background(
         if (isExpanded) {
-          if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else LightSatinOpenStart
+          if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else IvoryTileOpenStart
         } else {
           noorColors.homeSubtleSurface
         }
@@ -498,13 +519,34 @@ private fun Style4EAutoScrollControl(
   }
 }
 
+@Composable
+private fun rememberStyle4ETileBrush(appTheme: AppTheme, isDark: Boolean, isOpen: Boolean): Brush {
+  return when {
+    !isDark && isOpen -> Brush.verticalGradient(listOf(IvoryTileOpenStart, IvoryTileOpenEnd))
+    !isDark -> Brush.verticalGradient(listOf(IvoryTileStart, IvoryTileEnd))
+    appTheme == AppTheme.THEME_4_MIDNIGHT_SLATE && isOpen -> Brush.verticalGradient(listOf(NavyTileOpenStart, NavyTileOpenEnd))
+    appTheme == AppTheme.THEME_4_MIDNIGHT_SLATE -> Brush.verticalGradient(listOf(NavyTileStart, NavyTileEnd))
+    isOpen -> Brush.verticalGradient(listOf(DarkTileOpenStart, DarkTileOpenEnd))
+    else -> Brush.verticalGradient(listOf(DarkTileStart, DarkTileEnd))
+  }
+}
+
+private fun style4EBottomEdgeColor(appTheme: AppTheme, isDark: Boolean, isOpen: Boolean): Color {
+  return when {
+    isOpen -> Style4EGold
+    !isDark -> IvoryLineStrong
+    appTheme == AppTheme.THEME_4_MIDNIGHT_SLATE -> NavyLineStrong
+    else -> DarkLineStrong
+  }
+}
+
 /**
- * Option 2 Micro Compact Locked `38.dp` Style 4E Satin Tile (`Tafseer`, `Translation`):
- * - Fixed `38.dp` height, `Arrangement.SpaceBetween`, `padding(horizontal = 7.dp, vertical = 3.dp)`
- * - Small top label row (`8.sp` muted text + `9.dp` gold icon)
- * - Clean bottom value row (`11.sp` English + small right triangle)
- * - Strict zero-expansion for Urdu (`10.sp`, `includeFontPadding = false`, `lineHeight = 14.sp`,
- *   `offset(y = (-1).dp)`) and Arabic (`11.sp`, `includeFontPadding = false`, `lineHeight = 14.sp`).
+ * Exact `.s4-box` (`34.dp` strict fixed height, `6.dp` radius, `1.dp` border + `1.2.dp` bottom edge, `clipToBounds`):
+ * - Inner padding: `top = 3.dp, bottom = 4.dp, start = 6.dp, end = 6.dp`, `Arrangement.SpaceBetween`
+ * - Micro-label (`.s4-k`): `6.8.sp` Regular muted + `7.2.dp` gold icon, `2.5.dp` gap
+ * - Value row (`.s4-vr`): fixed `16.dp` height, `3.dp` gap, `4.5.dp` right triangle arrow
+ * - Auto-fit single-line value (`9.8.sp` EN / `9.5.sp` UR / `10.5.sp` AR down to `7.sp` by `0.4.sp`),
+ *   transparent background, lifted Urdu (`-4.dp`) and Arabic (`-1.dp`) with `includeFontPadding = false`.
  */
 @Composable
 private fun Style4ESatinTile(
@@ -518,46 +560,10 @@ private fun Style4ESatinTile(
 ) {
   val noorColors = LocalNoorColors.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val bgBrush = rememberStyle4ETileBrush(noorColors.appTheme, noorColors.isDark, isOpen)
+  val borderColor = if (isOpen) Style4EOpenBorder else noorColors.cardBorder
+  val bottomEdgeColor = style4EBottomEdgeColor(noorColors.appTheme, noorColors.isDark, isOpen)
 
-  val bgBrush = when {
-    noorColors.isDark && isOpen -> Brush.verticalGradient(
-      listOf(
-        noorColors.primaryGold.copy(alpha = 0.22f),
-        noorColors.primaryGold.copy(alpha = 0.09f)
-      )
-    )
-    noorColors.isDark -> Brush.verticalGradient(
-      listOf(
-        noorColors.homeSubtleSurface,
-        MaterialTheme.colorScheme.surface
-      )
-    )
-    isOpen -> Brush.verticalGradient(listOf(LightSatinOpenStart, LightSatinOpenEnd))
-    else -> Brush.verticalGradient(listOf(LightSatinStart, LightSatinEnd))
-  }
-
-  val borderColor = if (isOpen) goldColor else noorColors.cardBorder
-  val bottomBevelColor = when {
-    isOpen -> goldColor
-    noorColors.isDark -> Color(0xFF060A0F).copy(alpha = 0.85f)
-    else -> LightSatinBevel
-  }
-
-  val urduFontFamily = LocalUrduFontFamily.current
-  val isUrdu = valueLanguage == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(value)
-  val isArabic = !isUrdu && valueLanguage == ReaderTextLanguage.ARABIC
-  val effectiveRtl = isUrdu || isArabic
-
-  val valueFontFamily = when {
-    isUrdu -> urduFontFamily
-    isArabic -> NotoNaskhArabicFontFamily
-    else -> FontFamily.SansSerif
-  }
-  val valueFontSizeSp = when {
-    isUrdu -> 10f
-    isArabic -> 11f
-    else -> 11f
-  }
   val compactTextStyle = LocalTextStyle.current.copy(
     platformStyle = HeaderCompactPlatformTextStyle,
     lineHeightStyle = HeaderCompactLineHeightStyle
@@ -566,39 +572,39 @@ private fun Style4ESatinTile(
   Column(
     modifier = modifier
       .clip(SatinTileShape)
+      .clipToBounds()
       .background(bgBrush)
       .drawWithContent {
         drawContent()
-        val bevelH = 1.5.dp.toPx()
+        val edgeH = 1.2.dp.toPx()
         drawRect(
-          color = bottomBevelColor,
-          topLeft = Offset(0f, size.height - bevelH),
-          size = Size(size.width, bevelH)
+          color = bottomEdgeColor,
+          topLeft = Offset(0f, size.height - edgeH),
+          size = Size(size.width, edgeH)
         )
       }
       .border(1.dp, borderColor, SatinTileShape)
       .clickable(onClick = onClick)
-      .padding(horizontal = 7.dp, vertical = 3.dp),
+      .padding(top = 3.dp, bottom = 4.dp, start = 6.dp, end = 6.dp),
     verticalArrangement = Arrangement.SpaceBetween
   ) {
-    // Top micro-label row (`8.sp` muted text + `9.dp` gold icon) aligned across all 3 boxes
+    // Micro-label (`.s4-k`): `6.8.sp` Regular muted, `7.2.dp` gold icon, `2.5.dp` gap
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(3.dp)
+      horizontalArrangement = Arrangement.spacedBy(2.5.dp)
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
         tint = goldColor,
-        modifier = Modifier.size(9.dp)
+        modifier = Modifier.size(7.2.dp)
       )
       Text(
         text = label,
         fontFamily = FontFamily.SansSerif,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.15.sp,
-        lineHeight = 9.5.sp,
+        fontSize = 6.8.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 8.sp,
         color = noorColors.mutedText,
         style = compactTextStyle,
         maxLines = 1,
@@ -607,54 +613,35 @@ private fun Style4ESatinTile(
       )
     }
 
-    // Bottom value row: strict zero-expansion slot (`15.dp`), Urdu optically centered via `offset(y = (-1).dp)`
+    // Value row (`.s4-vr`): fixed `16.dp` height, `3.dp` gap, `4.5.dp` right triangle arrow
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(15.dp),
-      verticalAlignment = Alignment.CenterVertically
+        .height(16.dp)
+        .background(Color.Transparent),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .then(if (isUrdu) Modifier.wrapContentHeight(unbounded = true) else Modifier)
-          .padding(end = if (isUrdu) 4.dp else 3.dp),
-        contentAlignment = Alignment.CenterStart
-      ) {
-        CompositionLocalProvider(
-          LocalLayoutDirection provides if (effectiveRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-        ) {
-          Text(
-            text = value,
-            fontFamily = valueFontFamily,
-            fontSize = valueFontSizeSp.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = if (effectiveRtl) TextAlign.Right else TextAlign.Left,
-            style = compactTextStyle,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-              .fillMaxWidth()
-              .then(if (isUrdu) Modifier.offset(y = (-1).dp) else Modifier)
-          )
-        }
-      }
+      AutoFitHeaderValueText(
+        value = value,
+        valueLanguage = valueLanguage,
+        modifier = Modifier.weight(1f)
+      )
 
       RightTriangleArrow(
         color = if (isOpen) goldColor else noorColors.mutedText,
-        modifier = Modifier.size(5.5.dp)
+        modifier = Modifier.size(4.5.dp)
       )
     }
   }
 }
 
 /**
- * Option 2 Micro Compact Locked `38.dp` Unified Style 4E `Qari | Spd` Satin Box (weight `1.32f`):
- * - Fixed `38.dp` height, thin vertical divider, `40.dp` subtle gold-tinted right speed section
- * - `Qari` (`8.sp` + `9.dp` mic icon) and `Spd` (`7.5.sp` gold) / `1.0x` (`10.5.sp` Bold) cleanly centered.
+ * Exact `.qs-wrap` Unified `Qari | Spd` Satin Box (weight `1.34f`, strict `34.dp` fixed height):
+ * - Left (`Qari`): `padding(top = 3.dp, bottom = 4.dp, start = 6.dp, end = 5.dp)`, `Arrangement.SpaceBetween`
+ * - Divider: `1.dp` width, `5.dp` vertical margin, `Color(0x38B08538)`
+ * - Right (`Spd`): fixed `34.dp` width, `Color(0x12B08538)` bg, `padding(top = 3.dp, bottom = 4.dp, horizontal = 2.dp)`,
+ *   gold `Spd` micro-label (`6.8.sp` Regular), `9.sp` Medium value centered in `15.dp` height.
  */
 @Composable
 private fun Style4EUnifiedQariSpeedBox(
@@ -673,89 +660,53 @@ private fun Style4EUnifiedQariSpeedBox(
     lineHeightStyle = HeaderCompactLineHeightStyle
   )
 
-  val bgBrush = when {
-    noorColors.isDark && isQariOpen -> Brush.verticalGradient(
-      listOf(
-        noorColors.primaryGold.copy(alpha = 0.22f),
-        noorColors.primaryGold.copy(alpha = 0.09f)
-      )
-    )
-    noorColors.isDark -> Brush.verticalGradient(
-      listOf(
-        noorColors.homeSubtleSurface,
-        MaterialTheme.colorScheme.surface
-      )
-    )
-    isQariOpen -> Brush.verticalGradient(listOf(LightSatinOpenStart, LightSatinOpenEnd))
-    else -> Brush.verticalGradient(listOf(LightSatinStart, LightSatinEnd))
-  }
-
-  val speedTintBrush = if (noorColors.isDark) {
-    Brush.verticalGradient(
-      listOf(
-        noorColors.primaryGold.copy(alpha = 0.16f),
-        noorColors.primaryGold.copy(alpha = 0.07f)
-      )
-    )
-  } else {
-    Brush.verticalGradient(listOf(LightSpeedStart, LightSpeedEnd))
-  }
-
-  val borderColor = if (isQariOpen) goldColor else noorColors.cardBorder
-  val bottomBevelColor = when {
-    isQariOpen -> goldColor
-    noorColors.isDark -> Color(0xFF060A0F).copy(alpha = 0.85f)
-    else -> LightSatinBevel
-  }
-  val dividerColor = if (isQariOpen) {
-    goldColor.copy(alpha = 0.45f)
-  } else {
-    goldColor.copy(alpha = if (noorColors.isDark) 0.28f else 0.30f)
-  }
+  val bgBrush = rememberStyle4ETileBrush(noorColors.appTheme, noorColors.isDark, isQariOpen)
+  val borderColor = if (isQariOpen) Style4EOpenBorder else noorColors.cardBorder
+  val bottomEdgeColor = style4EBottomEdgeColor(noorColors.appTheme, noorColors.isDark, isQariOpen)
 
   Row(
     modifier = modifier
       .clip(SatinTileShape)
+      .clipToBounds()
       .background(bgBrush)
       .drawWithContent {
         drawContent()
-        val bevelH = 1.5.dp.toPx()
+        val edgeH = 1.2.dp.toPx()
         drawRect(
-          color = bottomBevelColor,
-          topLeft = Offset(0f, size.height - bevelH),
-          size = Size(size.width, bevelH)
+          color = bottomEdgeColor,
+          topLeft = Offset(0f, size.height - edgeH),
+          size = Size(size.width, edgeH)
         )
       }
       .border(1.dp, borderColor, SatinTileShape),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    // Left side: Qari selector (`padding(horizontal = 7.dp, vertical = 3.dp)`)
+    // Left side: Qari selector (`top = 3.dp, bottom = 4.dp, start = 6.dp, end = 5.dp`)
     Column(
       modifier = Modifier
         .weight(1f)
         .fillMaxHeight()
         .clickable(onClick = onOpenQari)
-        .padding(horizontal = 7.dp, vertical = 3.dp)
+        .padding(top = 3.dp, bottom = 4.dp, start = 6.dp, end = 5.dp)
         .testTag("qari_selector_pill"),
       verticalArrangement = Arrangement.SpaceBetween
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
       ) {
         Icon(
           imageVector = Icons.Default.Mic,
           contentDescription = null,
           tint = goldColor,
-          modifier = Modifier.size(9.dp)
+          modifier = Modifier.size(7.2.dp)
         )
         Text(
           text = "Qari",
           fontFamily = FontFamily.SansSerif,
-          fontSize = 8.sp,
-          fontWeight = FontWeight.Medium,
-          letterSpacing = 0.15.sp,
-          lineHeight = 9.5.sp,
+          fontSize = 6.8.sp,
+          fontWeight = FontWeight.Normal,
+          lineHeight = 8.sp,
           color = noorColors.mutedText,
           style = compactTextStyle,
           maxLines = 1,
@@ -767,47 +718,40 @@ private fun Style4EUnifiedQariSpeedBox(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(15.dp),
+          .height(16.dp)
+          .background(Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
       ) {
-        Text(
-          text = qariValue,
-          fontFamily = FontFamily.SansSerif,
-          fontSize = 11.sp,
-          lineHeight = 14.sp,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-          style = compactTextStyle,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
+        AutoFitHeaderValueText(
+          value = qariValue,
+          valueLanguage = ReaderTextLanguage.ENGLISH,
           modifier = Modifier.weight(1f)
         )
         RightTriangleArrow(
           color = if (isQariOpen) goldColor else noorColors.mutedText,
-          modifier = Modifier.size(5.5.dp)
+          modifier = Modifier.size(4.5.dp)
         )
       }
     }
 
-    // `1.dp` vertical divider (`4.dp` top/bottom margin)
+    // `1.dp` vertical divider (`5.dp` top/bottom margin, `Color(0x38B08538)`)
     Box(
       modifier = Modifier
         .width(1.dp)
         .fillMaxHeight()
-        .padding(vertical = 4.dp)
-        .background(dividerColor)
+        .padding(vertical = 5.dp)
+        .background(Style4EDividerColor)
     )
 
-    // Right side: compact `40.dp` gold-tinted `Spd` (`7.5.sp` gold) / `1.0x` (`10.5.sp` Bold) cleanly centered
+    // Right side: fixed `34.dp` width, `Color(0x12B08538)` bg, `top = 3.dp, bottom = 4.dp, horizontal = 2.dp`
     Column(
       modifier = Modifier
-        .width(40.dp)
+        .width(34.dp)
         .fillMaxHeight()
-        .background(speedTintBrush)
+        .background(Style4ESpeedBgColor)
         .clickable(onClick = onCycleSpeed)
-        .padding(vertical = 3.dp, horizontal = 2.dp)
+        .padding(top = 3.dp, bottom = 4.dp, start = 2.dp, end = 2.dp)
         .testTag("dock_speed_pill"),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween
@@ -815,25 +759,26 @@ private fun Style4EUnifiedQariSpeedBox(
       Text(
         text = "Spd",
         fontFamily = FontFamily.SansSerif,
-        fontSize = 7.5.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.15.sp,
-        lineHeight = 9.5.sp,
+        fontSize = 6.8.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 8.sp,
         color = goldColor,
         style = compactTextStyle,
         maxLines = 1,
         softWrap = false
       )
       Box(
-        modifier = Modifier.height(15.dp),
+        modifier = Modifier
+          .height(15.dp)
+          .background(Color.Transparent),
         contentAlignment = Alignment.Center
       ) {
         Text(
           text = speedLabel,
           fontFamily = FontFamily.SansSerif,
-          fontSize = 10.5.sp,
-          lineHeight = 13.sp,
-          fontWeight = FontWeight.Bold,
+          fontSize = 9.sp,
+          lineHeight = 10.sp,
+          fontWeight = FontWeight.Medium,
           color = valueAccent,
           style = compactTextStyle,
           maxLines = 1,
@@ -841,6 +786,83 @@ private fun Style4EUnifiedQariSpeedBox(
           textAlign = TextAlign.Center
         )
       }
+    }
+  }
+}
+
+/**
+ * Auto-fitting transparent header value text for English, Urdu (`Noto Nastaliq Urdu`), and Arabic (`Noto Naskh Arabic`):
+ * - Starts at `9.8.sp` (EN), `9.5.sp` (UR), `10.5.sp` (AR) and steps down by `0.4.sp` to `7.sp` minimum on horizontal overflow.
+ * - Background strictly `Color.Transparent` (zero grey artifact).
+ * - Urdu: Regular (`400`), RTL `Alignment.CenterEnd`, `includeFontPadding = false`, `lineHeight = fontSize`, lifted `-4.dp`.
+ * - Arabic: Regular (`400`), RTL `Alignment.CenterEnd`, `includeFontPadding = false`, `lineHeight = fontSize`, lifted `-1.dp`.
+ */
+@Composable
+private fun AutoFitHeaderValueText(
+  value: String,
+  valueLanguage: ReaderTextLanguage,
+  modifier: Modifier = Modifier
+) {
+  val urduFontFamily = LocalUrduFontFamily.current
+  val isUrdu = valueLanguage == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(value)
+  val isArabic = !isUrdu && valueLanguage == ReaderTextLanguage.ARABIC
+  val effectiveRtl = isUrdu || isArabic
+
+  val startSizeSp = when {
+    isUrdu -> 9.5f
+    isArabic -> 10.5f
+    else -> 9.8f
+  }
+  var fontSizeSp by remember(value, isUrdu, isArabic) { mutableFloatStateOf(startSizeSp) }
+
+  val valueFontFamily = when {
+    isUrdu -> urduFontFamily
+    isArabic -> NotoNaskhArabicFontFamily
+    else -> FontFamily.SansSerif
+  }
+  val valueFontWeight = if (effectiveRtl) FontWeight.Normal else FontWeight.Medium
+  val valueLineHeight = fontSizeSp.sp
+  val compactTextStyle = LocalTextStyle.current.copy(
+    platformStyle = HeaderCompactPlatformTextStyle,
+    lineHeightStyle = HeaderCompactLineHeightStyle
+  )
+  val liftOffsetModifier = when {
+    isUrdu -> Modifier.offset(y = (-4).dp)
+    isArabic -> Modifier.offset(y = (-1).dp)
+    else -> Modifier
+  }
+
+  Box(
+    modifier = modifier
+      .background(Color.Transparent)
+      .then(if (effectiveRtl) Modifier.wrapContentHeight(unbounded = true) else Modifier),
+    contentAlignment = if (effectiveRtl) Alignment.CenterEnd else Alignment.CenterStart
+  ) {
+    CompositionLocalProvider(
+      LocalLayoutDirection provides if (effectiveRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+      Text(
+        text = value,
+        fontFamily = valueFontFamily,
+        fontSize = fontSizeSp.sp,
+        lineHeight = valueLineHeight,
+        fontWeight = valueFontWeight,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = if (effectiveRtl) TextAlign.Right else TextAlign.Left,
+        style = compactTextStyle,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+          if ((result.didOverflowWidth || result.isLineEllipsized(0)) && fontSizeSp > 7f) {
+            fontSizeSp = (fontSizeSp - 0.4f).coerceAtLeast(7f)
+          }
+        },
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(Color.Transparent)
+          .then(liftOffsetModifier)
+      )
     }
   }
 }

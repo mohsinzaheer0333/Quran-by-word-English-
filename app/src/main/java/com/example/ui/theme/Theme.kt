@@ -515,10 +515,12 @@ fun NoorQuranTheme(
   val colorScheme = colorSchemeForTheme(resolvedTheme)
   val extendedColors = extendedColorsForTheme(resolvedTheme)
   val urduFontFamily by UrduFontLoader.rememberUrduFontFamily()
+  val indoPakFontFamily by IndoPakFontLoader.rememberIndoPakFontFamily()
 
   CompositionLocalProvider(
     LocalNoorColors provides extendedColors,
-    LocalUrduFontFamily provides urduFontFamily
+    LocalUrduFontFamily provides urduFontFamily,
+    LocalIndoPakFontFamily provides indoPakFontFamily
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

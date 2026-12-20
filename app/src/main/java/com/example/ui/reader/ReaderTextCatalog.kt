@@ -28,7 +28,7 @@ enum class ReaderTextLanguage(
   val badge: String,
   val isRtl: Boolean
 ) {
-  ARABIC("Arabic", "Arabic", "AR", isRtl = true),
+  ARABIC("Arabic", "العربية", "AR", isRtl = true),
   ENGLISH("English", "English", "EN", isRtl = false),
   URDU("Urdu", "اردو", "UR", isRtl = true)
 }
@@ -68,11 +68,11 @@ data class QariDropdownEntry(
 )
 
 object ReaderTextCatalog {
-  // Exact fly1 language order: Arabic, English, اردو
+  // Exact fly1 language order: اردو, English, العربية
   val FLY1_LANGUAGE_ORDER = listOf(
-    ReaderTextLanguage.ARABIC,
+    ReaderTextLanguage.URDU,
     ReaderTextLanguage.ENGLISH,
-    ReaderTextLanguage.URDU
+    ReaderTextLanguage.ARABIC
   )
 
   val TAFSIR_LANGUAGE_ORDER = FLY1_LANGUAGE_ORDER
@@ -176,7 +176,7 @@ object ReaderTextCatalog {
       id = "ur_ibn_kathir",
       name = "تفسیر ابنِ کثیر اردو",
       shortName = "ابنِ کثیر",
-      author = "مولانا جوناگڑھیؒ",
+      author = "ترجمہ: مولانا محمد جوناگڑھیؒ (مصنف: حافظ ابنِ کثیرؒ)",
       language = ReaderTextLanguage.URDU,
       quranComId = 160
     ),

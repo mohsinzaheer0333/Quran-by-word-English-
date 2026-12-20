@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,8 +63,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.repository.CatalogRepository
 import com.example.data.repository.CatalogSnapshot
 import com.example.ui.reader.QariDropdownEntry
@@ -81,166 +78,247 @@ import com.example.ui.theme.UrduPlatformTextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val FlyoutShape = RoundedCornerShape(6.dp)
-private val PopupCloseBtnShape = RoundedCornerShape(5.dp)
-private val Style4EGold = Color(0xFFB6862C)
+private val FlyoutShape = RoundedCornerShape(8.dp)
+private val PopupSmallRadiusShape = RoundedCornerShape(5.dp)
+private val PopupScrimColor = Color(0x1F0F172A)
+private val SelectedRowBg = Color(0x1CB08538)
+private val Style4EGold = Color(0xFFB08538)
 private val Style4EGoldInkLight = Color(0xFF7A5410)
 private val FlyoutHeaderWarmLight = Color(0xFFFAF9F5)
-private val FlyoutActiveRowBgLight = Color(0xFFFFFBF0)
+private val LightStrongBorder = Color(0xFFCFC8B8)
+private val PopupMaxScrollHeight = 290.dp
+private val Fly1Width = 106.dp
+
+private data class ZoomPresetChip(
+  val label: String,
+  val percent: Int
+)
+
+private val ZoomPresets = listOf(
+  ZoomPresetChip("XS 50%", 50),
+  ZoomPresetChip("S 65%", 65),
+  ZoomPresetChip("M 80%", 80),
+  ZoomPresetChip("Max 115%", 115)
+)
 
 /**
- * Clean `Aa` Zoom Popover (`winZoom`, `214.dp` wide, `80%`–`135%`, step `5%`, `24.dp` `−`/`+`, `Reset`).
+ * Exact `Aa` Zoom Popover (`240.dp` wide, top-right aligned, `50%`–`115%`, step `5%`, default `80%`):
+ * - Scrim `Color(0x1F0F172A)`, `8.dp` radius, `1.dp` `--line-s` border, `10.dp` shadow elevation
+ * - Header: `Box & Text Size (80%)` (`10.sp` Medium gold on `--warm`, `1.dp` divider) + `20.dp` close button
+ * - Slider (`0.50f..1.15f`, step `5%`) + `24.dp` `−`/`+` buttons (`5.dp` radius)
+ * - 4 preset chips (`XS 50%`, `S 65%`, `M 80%`, `Max 115%`, `4.dp` gap, `22.dp` height, `5.dp` radius, `9.sp` Regular)
  */
 @Composable
-fun ReaderZoomPopoverDialog(
+fun ReaderZoomPopoverOverlay(
+  visible: Boolean,
+  anchorTopPadding: Dp,
   pageScale: Float,
   onScaleChange: (Float) -> Unit,
-  onReset: () -> Unit,
   onDismiss: () -> Unit
 ) {
+  if (visible) {
+    BackHandler(onBack = onDismiss)
+  }
+
   val noorColors = LocalNoorColors.current
-  val accentColor = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
-  val scalePercent = (pageScale * 100f).roundToInt().coerceIn(80, 135)
+  val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
+  val accentBg = if (noorColors.isDark) noorColors.primaryGold else noorColors.emeraldAccent
+  val accentInk = if (noorColors.isDark) MaterialTheme.colorScheme.background else Color.White
+  val strongBorder = if (noorColors.isDark) noorColors.cardBorder else LightStrongBorder
+  val headerBg = if (noorColors.isDark) noorColors.homeSubtleSurface else FlyoutHeaderWarmLight
+  val scalePercent = (pageScale * 100f).roundToInt().coerceIn(50, 115)
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false)
+  AnimatedVisibility(
+    visible = visible,
+    enter = fadeIn(tween(130)) + scaleIn(
+      initialScale = 0.96f,
+      transformOrigin = TransformOrigin(0.92f, 0f),
+      animationSpec = tween(150)
+    ),
+    exit = fadeOut(tween(110)) + scaleOut(
+      targetScale = 0.97f,
+      transformOrigin = TransformOrigin(0.92f, 0f),
+      animationSpec = tween(110)
+    ),
+    modifier = Modifier.fillMaxSize()
   ) {
-    Surface(
-      shape = RoundedCornerShape(12.dp),
-      color = MaterialTheme.colorScheme.surface,
-      shadowElevation = 8.dp,
+    Box(
       modifier = Modifier
-        .width(214.dp)
-        .border(1.dp, noorColors.cardBorder, RoundedCornerShape(12.dp))
-        .testTag("reader_zoom_popover")
+        .fillMaxSize()
+        .background(PopupScrimColor)
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .testTag("reader_zoom_scrim")
     ) {
-      Column(
+      Surface(
+        shape = FlyoutShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 10.dp,
         modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 11.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+          .align(Alignment.TopEnd)
+          .padding(top = anchorTopPadding + 2.dp, end = 10.dp)
+          .width(240.dp)
+          .border(1.dp, strongBorder, FlyoutShape)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
+          )
+          .testTag("reader_zoom_popover")
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          // Exact `.f-head`: `top = 5.dp, end = 7.dp, bottom = 5.dp, start = 10.dp`, `10.sp` Medium gold on `--warm`
           Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .background(headerBg)
+              .padding(top = 5.dp, end = 7.dp, bottom = 5.dp, start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
           ) {
             Text(
-              text = "Text Size",
+              text = String.format(Locale.US, "Box & Text Size (%d%%)", scalePercent),
               fontFamily = FontFamily.SansSerif,
-              fontSize = 11.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-              text = String.format(Locale.US, "%d%%", scalePercent),
-              fontFamily = FontFamily.SansSerif,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Bold,
-              color = accentColor,
-              modifier = Modifier.testTag("zoom_percent_label")
-            )
-          }
-
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Box(
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Medium,
+              color = goldColor,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
               modifier = Modifier
-                .clip(PopupCloseBtnShape)
-                .background(noorColors.homeSubtleSurface)
-                .border(1.dp, noorColors.cardBorder, PopupCloseBtnShape)
-                .clickable(onClick = onReset)
-                .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                .testTag("zoom_reset_button")
-            ) {
-              Text(
-                text = "Reset",
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-              )
-            }
+                .weight(1f)
+                .padding(end = 6.dp)
+                .testTag("zoom_percent_label")
+            )
 
             PopupCloseIconButton(
               onClick = onDismiss,
-              contentDescription = "Close Text Size",
+              contentDescription = "Close Box and Text Size",
+              strongBorder = strongBorder,
               testTag = "zoom_close_button"
             )
           }
-        }
 
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          val canDecrease = scalePercent > 80
+          // `1.dp` bottom divider `--line`
           Box(
             modifier = Modifier
-              .size(24.dp)
-              .clip(RoundedCornerShape(6.dp))
-              .background(noorColors.homeSubtleSurface)
-              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(6.dp))
-              .clickable(enabled = canDecrease) {
-                onScaleChange(((scalePercent - 5).coerceAtLeast(80)) / 100f)
-              }
-              .testTag("zoom_minus_button"),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = Icons.Default.Remove,
-              contentDescription = "Decrease text size",
-              tint = if (canDecrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-              modifier = Modifier.size(13.dp)
-            )
-          }
-
-          Slider(
-            value = pageScale.coerceIn(0.80f, 1.35f),
-            onValueChange = { raw ->
-              val snappedPercent = (raw * 100f / 5f).roundToInt() * 5
-              onScaleChange(snappedPercent.coerceIn(80, 135) / 100f)
-            },
-            valueRange = 0.80f..1.35f,
-            steps = 10,
-            colors = SliderDefaults.colors(
-              thumbColor = accentColor,
-              activeTrackColor = accentColor,
-              inactiveTrackColor = noorColors.cardBorder
-            ),
-            modifier = Modifier
-              .weight(1f)
-              .height(24.dp)
-              .testTag("zoom_slider")
+              .fillMaxWidth()
+              .height(1.dp)
+              .background(noorColors.cardBorder)
           )
 
-          val canIncrease = scalePercent < 135
-          Box(
+          Column(
             modifier = Modifier
-              .size(24.dp)
-              .clip(RoundedCornerShape(6.dp))
-              .background(noorColors.homeSubtleSurface)
-              .border(1.dp, noorColors.cardBorder, RoundedCornerShape(6.dp))
-              .clickable(enabled = canIncrease) {
-                onScaleChange(((scalePercent + 5).coerceAtMost(135)) / 100f)
-              }
-              .testTag("zoom_plus_button"),
-            contentAlignment = Alignment.Center
+              .fillMaxWidth()
+              .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            Icon(
-              imageVector = Icons.Default.Add,
-              contentDescription = "Increase text size",
-              tint = if (canIncrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
-              modifier = Modifier.size(13.dp)
-            )
+            // Slider (`50%`..`115%`, step `5%`) + `24.dp` `−` and `+` buttons (`5.dp` radius)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              val canDecrease = scalePercent > 50
+              Box(
+                modifier = Modifier
+                  .size(24.dp)
+                  .clip(PopupSmallRadiusShape)
+                  .background(noorColors.homeSubtleSurface)
+                  .border(1.dp, strongBorder, PopupSmallRadiusShape)
+                  .clickable(enabled = canDecrease) {
+                    onScaleChange(((scalePercent - 5).coerceAtLeast(50)) / 100f)
+                  }
+                  .testTag("zoom_minus_button"),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Remove,
+                  contentDescription = "Decrease size",
+                  tint = if (canDecrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
+                  modifier = Modifier.size(13.dp)
+                )
+              }
+
+              Slider(
+                value = pageScale.coerceIn(0.50f, 1.15f),
+                onValueChange = { raw ->
+                  val snappedPercent = (raw * 100f / 5f).roundToInt() * 5
+                  onScaleChange(snappedPercent.coerceIn(50, 115) / 100f)
+                },
+                valueRange = 0.50f..1.15f,
+                steps = 12,
+                colors = SliderDefaults.colors(
+                  thumbColor = accentBg,
+                  activeTrackColor = accentBg,
+                  inactiveTrackColor = noorColors.cardBorder
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .height(24.dp)
+                  .testTag("zoom_slider")
+              )
+
+              val canIncrease = scalePercent < 115
+              Box(
+                modifier = Modifier
+                  .size(24.dp)
+                  .clip(PopupSmallRadiusShape)
+                  .background(noorColors.homeSubtleSurface)
+                  .border(1.dp, strongBorder, PopupSmallRadiusShape)
+                  .clickable(enabled = canIncrease) {
+                    onScaleChange(((scalePercent + 5).coerceAtMost(115)) / 100f)
+                  }
+                  .testTag("zoom_plus_button"),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Add,
+                  contentDescription = "Increase size",
+                  tint = if (canIncrease) MaterialTheme.colorScheme.onSurface else noorColors.mutedText.copy(alpha = 0.35f),
+                  modifier = Modifier.size(13.dp)
+                )
+              }
+            }
+
+            // 4 Preset Chips in 4-column row (`4.dp` gap, `22.dp` height, `5.dp` radius, `9.sp` Regular)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              ZoomPresets.forEach { preset ->
+                val isActive = scalePercent == preset.percent
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp)
+                    .clip(PopupSmallRadiusShape)
+                    .background(if (isActive) accentBg else noorColors.homeSubtleSurface)
+                    .border(
+                      width = 1.dp,
+                      color = if (isActive) goldColor else noorColors.cardBorder,
+                      shape = PopupSmallRadiusShape
+                    )
+                    .clickable { onScaleChange(preset.percent / 100f) }
+                    .testTag("zoom_preset_${preset.percent}"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = preset.label,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = if (isActive) accentInk else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center
+                  )
+                }
+              }
+            }
           }
         }
       }
@@ -249,9 +327,10 @@ fun ReaderZoomPopoverDialog(
 }
 
 /**
- * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Tafseer** (11 Ahle Sunnat Books):
- * - `fly1` (`102.dp` width): Arabic (7), English (2), اردو (2) with `2.5.dp` left gold bar & `▸`
- * - `fly2` (`176.dp–228.dp` width): scrollable book list with clean book & author names and gold `✓`
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Tafseer**:
+ * - Scrim `Color(0x1F0F172A)`
+ * - `fly1` (`106.dp` width): `اردو`, `English`, `العربية`
+ * - `fly2` (max width `234.dp`, max height `290.dp`): scrollable book list with clean titles/authors and gold `✓`
  */
 @Composable
 fun TafseerCascadingFlyoutOverlay(
@@ -287,6 +366,7 @@ fun TafseerCascadingFlyoutOverlay(
     BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
+        .background(PopupScrimColor)
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -294,8 +374,8 @@ fun TafseerCascadingFlyoutOverlay(
         )
         .testTag("tafseer_cascading_menu")
     ) {
-      val maxFlyoutHeight = maxHeight * 0.62f
-      val fly2Width = (maxWidth - 20.dp - 102.dp - 4.dp).coerceIn(176.dp, 228.dp)
+      val maxFlyoutHeight = (maxHeight - anchorTopPadding - 16.dp).coerceIn(140.dp, PopupMaxScrollHeight)
+      val fly2Width = (maxWidth - 20.dp - Fly1Width - 4.dp).coerceIn(176.dp, 234.dp)
 
       Row(
         modifier = Modifier
@@ -308,7 +388,7 @@ fun TafseerCascadingFlyoutOverlay(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Top
       ) {
-        // Step 1: `fly1` Language Menu (`102.dp` width)
+        // Step 1: `fly1` Language Menu (`106.dp` width)
         Fly1LanguagePanel(
           headerText = "Tafseer",
           activeLanguage = activeLang,
@@ -318,7 +398,7 @@ fun TafseerCascadingFlyoutOverlay(
           testTagPrefix = "tafseer"
         )
 
-        // Step 2: `fly2` Book List (`176.dp–228.dp` width)
+        // Step 2: `fly2` Book List (max width `234.dp`)
         val books = remember(activeLang, catalog) { catalog.tafsirsForLanguage(activeLang) }
         FlyoutPopupContainer(
           width = fly2Width,
@@ -350,9 +430,10 @@ fun TafseerCascadingFlyoutOverlay(
 }
 
 /**
- * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Translation** (13 Ahle Sunnat Books):
- * - `fly1` (`102.dp` width): Arabic (1), English (7), اردو (5) with `2.5.dp` left gold bar & `▸`
- * - `fly2` (`176.dp–228.dp` width): scrollable book list with clean book & author names and gold `✓`
+ * Windows Arrow-Anchored Cascading Menu (`fly1` -> `fly2`) for **Translation**:
+ * - Scrim `Color(0x1F0F172A)`
+ * - `fly1` (`106.dp` width): `اردو`, `English`, `العربية`
+ * - `fly2` (max width `234.dp`, max height `290.dp`): scrollable book list with clean titles/authors and gold `✓`
  */
 @Composable
 fun TranslationCascadingFlyoutOverlay(
@@ -388,6 +469,7 @@ fun TranslationCascadingFlyoutOverlay(
     BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
+        .background(PopupScrimColor)
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -395,9 +477,9 @@ fun TranslationCascadingFlyoutOverlay(
         )
         .testTag("translation_cascading_menu")
     ) {
-      val maxFlyoutHeight = maxHeight * 0.62f
-      val fly2Width = (maxWidth - 20.dp - 102.dp - 4.dp).coerceIn(176.dp, 228.dp)
-      val totalWidth = 102.dp + 4.dp + fly2Width
+      val maxFlyoutHeight = (maxHeight - anchorTopPadding - 16.dp).coerceIn(140.dp, PopupMaxScrollHeight)
+      val fly2Width = (maxWidth - 20.dp - Fly1Width - 4.dp).coerceIn(176.dp, 234.dp)
+      val totalWidth = Fly1Width + 4.dp + fly2Width
       val idealStart = (maxWidth * 0.25f).coerceAtMost((maxWidth - totalWidth - 10.dp).coerceAtLeast(10.dp))
 
       Row(
@@ -411,7 +493,7 @@ fun TranslationCascadingFlyoutOverlay(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Top
       ) {
-        // Step 1: `fly1` Language Menu (`102.dp` width)
+        // Step 1: `fly1` Language Menu (`106.dp` width)
         Fly1LanguagePanel(
           headerText = "Translation",
           activeLanguage = activeLang,
@@ -421,7 +503,7 @@ fun TranslationCascadingFlyoutOverlay(
           testTagPrefix = "translation"
         )
 
-        // Step 2: `fly2` Book List (`176.dp–228.dp` width)
+        // Step 2: `fly2` Book List (max width `234.dp`)
         val books = remember(activeLang, catalog) { catalog.translationsForLanguage(activeLang) }
         FlyoutPopupContainer(
           width = fly2Width,
@@ -453,8 +535,8 @@ fun TranslationCascadingFlyoutOverlay(
 }
 
 /**
- * Anchored Qari Dropdown (`Select Qari`, width `212.dp`) containing all 12 curated reciters
- * with clean Qari name and recitation style only.
+ * Anchored Qari Dropdown (`Select Qari`, width `200.dp`, aligned `10.dp` from right edge, max height `290.dp`)
+ * containing all 12 curated reciters with clean Qari name and recitation style only.
  */
 @Composable
 fun QariDropdownFlyoutOverlay(
@@ -475,12 +557,12 @@ fun QariDropdownFlyoutOverlay(
     visible = visible,
     enter = fadeIn(tween(130)) + scaleIn(
       initialScale = 0.96f,
-      transformOrigin = TransformOrigin(0.78f, 0f),
+      transformOrigin = TransformOrigin(0.86f, 0f),
       animationSpec = tween(150)
     ),
     exit = fadeOut(tween(110)) + scaleOut(
       targetScale = 0.97f,
-      transformOrigin = TransformOrigin(0.78f, 0f),
+      transformOrigin = TransformOrigin(0.86f, 0f),
       animationSpec = tween(110)
     ),
     modifier = Modifier.fillMaxSize()
@@ -488,6 +570,7 @@ fun QariDropdownFlyoutOverlay(
     BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
+        .background(PopupScrimColor)
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -495,13 +578,12 @@ fun QariDropdownFlyoutOverlay(
         )
         .testTag("qari_dropdown_menu")
     ) {
-      val maxFlyoutHeight = maxHeight * 0.62f
-      val endOffset = if (maxWidth < 375.dp) 12.dp else 44.dp
+      val maxFlyoutHeight = (maxHeight - anchorTopPadding - 16.dp).coerceIn(140.dp, PopupMaxScrollHeight)
 
       Box(
         modifier = Modifier
           .align(Alignment.TopEnd)
-          .padding(top = anchorTopPadding + 2.dp, end = endOffset)
+          .padding(top = anchorTopPadding + 2.dp, end = 10.dp)
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -509,7 +591,7 @@ fun QariDropdownFlyoutOverlay(
           )
       ) {
         FlyoutPopupContainer(
-          width = 212.dp,
+          width = 200.dp,
           maxHeight = maxFlyoutHeight,
           headerText = "Select Qari",
           headerIsRtl = false,
@@ -522,11 +604,7 @@ fun QariDropdownFlyoutOverlay(
 
           entries.forEachIndexed { idx, entry ->
             val isSelected = entry.qariId == selectedQariId
-            val rowBg = if (isSelected) {
-              if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
-            } else {
-              Color.Transparent
-            }
+            val rowBg = if (isSelected) SelectedRowBg else Color.Transparent
 
             Column(modifier = Modifier.fillMaxWidth()) {
               Row(
@@ -537,7 +615,7 @@ fun QariDropdownFlyoutOverlay(
                     onSelectQariEntry(entry)
                     onDismiss()
                   }
-                  .padding(vertical = 7.dp, horizontal = 10.dp)
+                  .padding(vertical = 7.dp, horizontal = 9.dp)
                   .testTag("qari_item_${entry.qariId}"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -551,8 +629,8 @@ fun QariDropdownFlyoutOverlay(
                   Text(
                     text = entry.displayTitle,
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                     color = if (isSelected && !noorColors.isDark) Style4EGoldInkLight else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -560,7 +638,7 @@ fun QariDropdownFlyoutOverlay(
                   Text(
                     text = entry.subtitle,
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     color = noorColors.mutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -594,7 +672,11 @@ fun QariDropdownFlyoutOverlay(
 }
 
 /**
- * Step 1 Language Menu (`fly1`, width `102.dp`, `32.dp` row height, `2.5.dp` left gold active bar).
+ * Exact Step 1 Language Menu (`fly1`, width `106.dp`, `minHeight = 31.dp`, padding `4.dp x 10.dp`, `11.sp`):
+ * Rows in exact order:
+ * 1. `اردو` (`12.sp` Noto Nastaliq)
+ * 2. `English` (`11.sp` Roboto)
+ * 3. `العربية` (`12.sp` Noto Naskh)
  */
 @Composable
 private fun Fly1LanguagePanel(
@@ -610,7 +692,7 @@ private fun Fly1LanguagePanel(
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
 
   FlyoutPopupContainer(
-    width = 102.dp,
+    width = Fly1Width,
     maxHeight = maxHeight,
     headerText = headerText,
     headerIsRtl = false,
@@ -620,11 +702,25 @@ private fun Fly1LanguagePanel(
     ReaderTextCatalog.FLY1_LANGUAGE_ORDER.forEachIndexed { idx, lang ->
       val isActive = lang == activeLanguage
       val isUrdu = lang == ReaderTextLanguage.URDU
+      val isArabic = lang == ReaderTextLanguage.ARABIC
+      val isRtl = isUrdu || isArabic
       val count = countForLanguage(lang)
-      val rowBg = if (isActive) {
-        if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.15f) else FlyoutActiveRowBgLight
-      } else {
-        Color.Transparent
+      val rowBg = if (isActive) SelectedRowBg else Color.Transparent
+
+      val labelFontFamily = when (lang) {
+        ReaderTextLanguage.URDU -> urduFontFamily
+        ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+        ReaderTextLanguage.ENGLISH -> FontFamily.SansSerif
+      }
+      val labelSizeSp = when (lang) {
+        ReaderTextLanguage.URDU -> 12f
+        ReaderTextLanguage.ARABIC -> 12f
+        ReaderTextLanguage.ENGLISH -> 11f
+      }
+      val labelLineHeightSp = when (lang) {
+        ReaderTextLanguage.URDU -> labelSizeSp * 2.05f
+        ReaderTextLanguage.ARABIC -> labelSizeSp * 1.45f
+        ReaderTextLanguage.ENGLISH -> 14.5f
       }
 
       Column(modifier = Modifier.fillMaxWidth()) {
@@ -632,7 +728,7 @@ private fun Fly1LanguagePanel(
           modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .heightIn(min = if (isUrdu) 40.dp else 32.dp)
+            .heightIn(min = 31.dp)
             .background(rowBg)
             .clickable { onSelectLanguage(lang) }
             .testTag("${testTagPrefix}_lang_${lang.badge.lowercase()}"),
@@ -649,12 +745,7 @@ private fun Fly1LanguagePanel(
           Row(
             modifier = Modifier
               .weight(1f)
-              .padding(
-                start = 7.dp,
-                end = 6.dp,
-                top = if (isUrdu) 2.dp else 0.dp,
-                bottom = if (isUrdu) 2.dp else 0.dp
-              ),
+              .padding(start = 7.5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
@@ -664,27 +755,28 @@ private fun Fly1LanguagePanel(
               modifier = Modifier.weight(1f)
             ) {
               CompositionLocalProvider(
-                LocalLayoutDirection provides if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
+                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
               ) {
                 Text(
                   text = lang.fly1Label,
-                  fontFamily = if (isUrdu) urduFontFamily else FontFamily.SansSerif,
-                  fontSize = if (isUrdu) 14.sp else 12.sp,
-                  lineHeight = if (isUrdu) UrduFontManager.urduLineHeightSp(14f).sp else 16.sp,
-                  fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                  fontFamily = labelFontFamily,
+                  fontSize = labelSizeSp.sp,
+                  lineHeight = labelLineHeightSp.sp,
+                  fontWeight = if (isUrdu) FontWeight.Normal else if (isActive) FontWeight.Medium else FontWeight.Normal,
                   color = if (isActive) {
                     if (noorColors.isDark) noorColors.lightGold else Style4EGoldInkLight
                   } else {
                     MaterialTheme.colorScheme.onSurface
                   },
                   style = if (isUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
-                  maxLines = 1
+                  maxLines = 1,
+                  softWrap = false
                 )
               }
               Text(
                 text = String.format(Locale.US, "(%d)", count),
                 fontFamily = FontFamily.SansSerif,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Normal,
                 color = if (isActive) goldColor else noorColors.mutedText,
                 maxLines = 1
@@ -693,7 +785,7 @@ private fun Fly1LanguagePanel(
 
             FlyoutTriangleArrow(
               color = if (isActive) goldColor else noorColors.mutedText,
-              modifier = Modifier.size(6.dp)
+              modifier = Modifier.size(5.dp)
             )
           }
         }
@@ -712,8 +804,10 @@ private fun Fly1LanguagePanel(
 }
 
 /**
- * Shared popup shell (`6.dp` corner radius, `1.dp` strong border, `12.dp` shadow elevation,
- * `maxHeight` 62% of screen with vertical scrolling, warm `f-head` header bar `5.dp x 10.dp`).
+ * Exact shared popup shell (`.fly` & `.f-head`):
+ * - `8.dp` corner radius, `1.dp` `--line-s` border, `10.dp` shadow elevation, max scroll height `290.dp`
+ * - `.f-head`: `padding(top = 5.dp, end = 7.dp, bottom = 5.dp, start = 10.dp)`, `10.sp` Medium gold text on `--warm`,
+ *   `1.dp` bottom divider `--line`, optional `20.dp x 20.dp` close button (`5.dp` radius, `1.dp` `--line-s` border, `--surface` bg).
  */
 @Composable
 private fun FlyoutPopupContainer(
@@ -728,17 +822,13 @@ private fun FlyoutPopupContainer(
 ) {
   val noorColors = LocalNoorColors.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
-  val strongBorder = if (noorColors.isDark) {
-    noorColors.cardBorder.copy(alpha = 1f)
-  } else {
-    Color(0xFFCFC8B8)
-  }
+  val strongBorder = if (noorColors.isDark) noorColors.cardBorder else LightStrongBorder
   val headerBg = if (noorColors.isDark) noorColors.homeSubtleSurface else FlyoutHeaderWarmLight
 
   Surface(
     shape = FlyoutShape,
     color = MaterialTheme.colorScheme.surface,
-    shadowElevation = 12.dp,
+    shadowElevation = 10.dp,
     modifier = Modifier
       .width(width)
       .heightIn(max = maxHeight)
@@ -746,17 +836,12 @@ private fun FlyoutPopupContainer(
       .testTag(testTag)
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Header bar (`f-head`): `5.dp x 10.dp` padding, `10.sp` gold text on warm tint + optional `20.dp` `✕` close button
+      // Exact `.f-head`: `top = 5.dp, end = 7.dp, bottom = 5.dp, start = 10.dp`
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .background(headerBg)
-          .padding(
-            top = 5.dp,
-            bottom = 5.dp,
-            start = 10.dp,
-            end = if (onClose != null) 6.dp else 10.dp
-          ),
+          .padding(top = 5.dp, end = 7.dp, bottom = 5.dp, start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
@@ -765,11 +850,11 @@ private fun FlyoutPopupContainer(
         ) {
           val urduFontFamily = LocalUrduFontFamily.current
           val isUrduHeader = headerLanguage == ReaderTextLanguage.URDU
-          val headerSizeSp = if (isUrduHeader) 12.5f else 10f
+          val headerSizeSp = if (isUrduHeader) 11.5f else 10f
           val headerLineHeightSp = when (headerLanguage) {
-            ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(headerSizeSp)
-            ReaderTextLanguage.ARABIC -> headerSizeSp * 1.55f
-            ReaderTextLanguage.ENGLISH -> 14f
+            ReaderTextLanguage.URDU -> headerSizeSp * 2.0f
+            ReaderTextLanguage.ARABIC -> headerSizeSp * 1.5f
+            ReaderTextLanguage.ENGLISH -> 13.5f
           }
           Text(
             text = headerText,
@@ -780,8 +865,8 @@ private fun FlyoutPopupContainer(
             },
             fontSize = headerSizeSp.sp,
             lineHeight = headerLineHeightSp.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (headerIsRtl) 0.sp else 0.25.sp,
+            fontWeight = if (isUrduHeader) FontWeight.Normal else FontWeight.Medium,
+            letterSpacing = if (headerIsRtl) 0.sp else 0.15.sp,
             color = goldColor,
             textAlign = if (headerIsRtl) TextAlign.Right else TextAlign.Left,
             style = if (isUrduHeader) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
@@ -795,6 +880,7 @@ private fun FlyoutPopupContainer(
           PopupCloseIconButton(
             onClick = onClose,
             contentDescription = "Close Menu",
+            strongBorder = strongBorder,
             testTag = "${testTag}_close_button"
           )
         }
@@ -822,15 +908,16 @@ private fun FlyoutPopupContainer(
 private fun PopupCloseIconButton(
   onClick: () -> Unit,
   contentDescription: String,
+  strongBorder: Color,
   testTag: String
 ) {
   val noorColors = LocalNoorColors.current
   Box(
     modifier = Modifier
       .size(20.dp)
-      .clip(PopupCloseBtnShape)
+      .clip(PopupSmallRadiusShape)
       .background(MaterialTheme.colorScheme.surface)
-      .border(1.dp, noorColors.cardBorder, PopupCloseBtnShape)
+      .border(1.dp, strongBorder, PopupSmallRadiusShape)
       .clickable(onClick = onClick)
       .testTag(testTag),
     contentAlignment = Alignment.Center
@@ -845,11 +932,10 @@ private fun PopupCloseIconButton(
 }
 
 /**
- * Step 2 Book List row (`7.dp x 10.dp` padding, `1.dp` divider):
- * - Urdu: RTL, `Noto Nastaliq Urdu` (`LocalUrduFontFamily`, `15.5.sp` title, `12.sp` author, `2.25x` line-height, `includeFontPadding = true`)
- * - Arabic: RTL, `Noto Naskh Arabic` (`13.5.sp` title, `11.sp` author)
- * - English: LTR, Roboto (`12.sp` title, `10.5.sp` author)
- * - Clean book & author names only, with gold checkmark `✓` on selected book
+ * Exact `.f-book` row (`7.dp x 9.dp` padding, `1.dp` divider, selected bg `Color(0x1CB08538)`, gold `✓`):
+ * - English: title `11.sp` Medium, author `9.5.sp` muted
+ * - Urdu: RTL right-aligned, title `12.5.sp` Regular Noto Nastaliq (`2.05x`), author `10.sp` Regular Noto Nastaliq (`1.9x`)
+ * - Arabic: RTL right-aligned, title `12.5.sp` Noto Naskh, author `10.sp` muted Noto Naskh
  */
 @Composable
 private fun Fly2BookRow(
@@ -865,38 +951,40 @@ private fun Fly2BookRow(
   val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val isUrdu = language == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(title)
-  val isRtl = isUrdu || language.isRtl
+  val isArabic = !isUrdu && language == ReaderTextLanguage.ARABIC
+  val isRtl = isUrdu || isArabic
 
-  val rowBg = if (isSelected) {
-    if (noorColors.isDark) noorColors.primaryGold.copy(alpha = 0.14f) else FlyoutActiveRowBgLight
-  } else {
-    Color.Transparent
-  }
+  val rowBg = if (isSelected) SelectedRowBg else Color.Transparent
 
   val titleFont = when {
     isUrdu -> urduFontFamily
-    language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
+    isArabic -> NotoNaskhArabicFontFamily
     else -> FontFamily.SansSerif
   }
   val titleSize = when {
-    isUrdu -> 15.5.sp
-    language == ReaderTextLanguage.ARABIC -> 13.5.sp
-    else -> 12.sp
+    isUrdu -> 12.5.sp
+    isArabic -> 12.5.sp
+    else -> 11.sp
   }
   val titleLineHeight = when {
-    isUrdu -> UrduFontManager.urduLineHeightSp(15.5f).sp
-    language == ReaderTextLanguage.ARABIC -> (13.5f * 1.55f).sp
-    else -> 15.5.sp
+    isUrdu -> (12.5f * 2.05f).sp
+    isArabic -> (12.5f * 1.55f).sp
+    else -> 14.5.sp
+  }
+  val titleWeight = when {
+    isUrdu -> FontWeight.Normal
+    isArabic -> FontWeight.Medium
+    else -> FontWeight.Medium
   }
   val authorSize = when {
-    isUrdu -> 12.sp
-    language == ReaderTextLanguage.ARABIC -> 11.sp
-    else -> 10.5.sp
+    isUrdu -> 10.sp
+    isArabic -> 10.sp
+    else -> 9.5.sp
   }
   val authorLineHeight = when {
-    isUrdu -> UrduFontManager.urduLineHeightSp(12f).sp
-    language == ReaderTextLanguage.ARABIC -> (11f * 1.55f).sp
-    else -> 13.5.sp
+    isUrdu -> (10f * 1.9f).sp
+    isArabic -> (10f * 1.5f).sp
+    else -> 13.sp
   }
   val textStyle = if (isUrdu) {
     LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle)
@@ -910,7 +998,7 @@ private fun Fly2BookRow(
         .fillMaxWidth()
         .background(rowBg)
         .clickable(onClick = onClick)
-        .padding(vertical = 7.dp, horizontal = 10.dp)
+        .padding(vertical = 7.dp, horizontal = 9.dp)
         .testTag(testTag),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
@@ -929,7 +1017,7 @@ private fun Fly2BookRow(
             fontFamily = titleFont,
             fontSize = titleSize,
             lineHeight = titleLineHeight,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = titleWeight,
             color = if (isSelected && !noorColors.isDark) Style4EGoldInkLight else MaterialTheme.colorScheme.onSurface,
             textAlign = if (isRtl) TextAlign.Right else TextAlign.Left,
             style = textStyle,

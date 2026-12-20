@@ -9,11 +9,17 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface QuranCacheDao {
 
-  @Query("SELECT * FROM cached_surah_verses WHERE surahNumber = :surahNumber ORDER BY ayahNumber ASC")
-  fun observeSurahVerses(surahNumber: Int): Flow<List<CachedSurahVerseEntity>>
+  @Query("SELECT * FROM cached_surah_verses WHERE surahNumber = :surahNumber AND verseKey LIKE '%' || :versionSuffix ORDER BY ayahNumber ASC")
+  fun observeSurahVerses(surahNumber: Int, versionSuffix: String): Flow<List<CachedSurahVerseEntity>>
 
-  @Query("SELECT * FROM cached_surah_verses WHERE surahNumber = :surahNumber ORDER BY ayahNumber ASC")
-  suspend fun getSurahVerses(surahNumber: Int): List<CachedSurahVerseEntity>
+  @Query("SELECT * FROM cached_surah_verses WHERE surahNumber = :surahNumber AND verseKey LIKE '%' || :versionSuffix ORDER BY ayahNumber ASC")
+  suspend fun getSurahVerses(surahNumber: Int, versionSuffix: String): List<CachedSurahVerseEntity>
+
+  @Query("SELECT * FROM cached_surah_verses WHERE juzNumber = :juzNumber AND verseKey LIKE '%' || :versionSuffix ORDER BY surahNumber ASC, ayahNumber ASC")
+  suspend fun getJuzVerses(juzNumber: Int, versionSuffix: String): List<CachedSurahVerseEntity>
+
+  @Query("DELETE FROM cached_surah_verses WHERE verseKey NOT LIKE '%' || :versionSuffix")
+  suspend fun purgeStaleVersionVerses(versionSuffix: String)
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertSurahVerses(verses: List<CachedSurahVerseEntity>)

@@ -13,10 +13,20 @@ data class WordTranslation(
   val arabic: String,
   val english: String,
   val transliteration: String? = null,
-  val arabicIndopak: String = arabic
+  val arabicIndopak: String = arabic,
+  val charTypeName: String = CHAR_TYPE_WORD
 ) {
+  val isPause: Boolean get() = charTypeName == CHAR_TYPE_PAUSE
+  val isWord: Boolean get() = charTypeName == CHAR_TYPE_WORD
+
   fun arabicFor(script: MushafScript): String = when (script) {
     MushafScript.UTHMANI -> arabic
     MushafScript.INDOPAK -> arabicIndopak.ifBlank { arabic }
+  }
+
+  companion object {
+    const val CHAR_TYPE_WORD = "word"
+    const val CHAR_TYPE_PAUSE = "pause"
+    const val CHAR_TYPE_END = "end"
   }
 }

@@ -23,11 +23,21 @@ class QuranRepositoryImpl(
   private val quranCacheDao: QuranCacheDao? = null
 ) : QuranRepository {
 
-  private val juzCache = ConcurrentHashMap<Int, List<Ayah>>()
-  private val surahCache = ConcurrentHashMap<Int, List<Ayah>>()
+  private val assetJuzCache = ConcurrentHashMap<Int, List<Ayah>>()
+  private val juzCache = ConcurrentHashMap<String, List<Ayah>>()
+  private val surahCache = ConcurrentHashMap<String, List<Ayah>>()
   private var cachedSurahs: List<SurahInfo>? = null
 
   private val preloadScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
+  private fun surahCacheKey(surahNumber: Int): String =
+    "surah_${surahNumber}${QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX}"
+
+  private fun juzCacheKey(juzNumber: Int): String =
+    "juz_${juzNumber}${QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX}"
+
+  private fun versionedVerseKey(verseKey: String): String =
+    "${verseKey}${QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX}"
 
   override fun getAllJuz(): List<JuzInfo> = all30JuzList
 
@@ -36,17 +46,55 @@ class QuranRepositoryImpl(
 
   override suspend fun getAyahsForJuz(juzNumber: Int, languageCode: String): List<Ayah> {
     val clampedJuz = juzNumber.coerceIn(1, 30)
-    
-    // Check in-memory cache first for instant retrieval
-    juzCache[clampedJuz]?.let {
+    val cacheKey = juzCacheKey(clampedJuz)
+
+    // 1. Check in-memory _indopak_v2 cache first for instant 0ms retrieval
+    juzCache[cacheKey]?.let {
       preloadNeighbors(clampedJuz)
       return it
     }
 
     val result = withContext(Dispatchers.IO) {
-      val loadedAyahs = loadJuzFromAssets(clampedJuz)
-      juzCache[clampedJuz] = loadedAyahs
-      loadedAyahs
+      val expectedCount = getJuzByNumber(clampedJuz)?.totalVerses ?: 0
+
+      // 2. Check persistent Room _indopak_v2 cache for instant repeat opens
+      val cachedEntities = runCatching {
+        quranCacheDao?.getJuzVerses(clampedJuz, QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX).orEmpty()
+      }.getOrDefault(emptyList())
+      if (cachedEntities.isNotEmpty() && (expectedCount <= 0 || cachedEntities.size >= expectedCount)) {
+        val restored = cachedEntities.map { it.toAyah() }
+        juzCache[cacheKey] = restored
+        val oldestCachedAt = cachedEntities.minOf { it.cachedAt }
+        if (ReaderTextRepository.isCacheStale(oldestCachedAt)) {
+          preloadScope.launch {
+            runCatching {
+              val bundled = getBundledJuzAyahs(clampedJuz)
+              val remote = QuranIndoPakScriptApi.fetchVersesByJuz(clampedJuz)
+              if (remote.isNotEmpty()) {
+                val fresh = QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, remote)
+                juzCache[cacheKey] = fresh
+                persistSurahVerses(fresh)
+              }
+            }
+          }
+        }
+        return@withContext restored
+      }
+
+      // 3. Load bundled assets and enrich with official Quran Foundation API v4 text_indopak_nastaleeq
+      val bundledAyahs = getBundledJuzAyahs(clampedJuz)
+      val remoteVerses = QuranIndoPakScriptApi.fetchVersesByJuz(clampedJuz)
+      if (remoteVerses.isNotEmpty()) {
+        val enriched = QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundledAyahs, remoteVerses)
+        juzCache[cacheKey] = enriched
+        preloadScope.launch {
+          runCatching { persistSurahVerses(enriched) }
+        }
+        enriched
+      } else {
+        // Offline fallback: return bundled ayahs gracefully without poisoning _indopak_v2 cache
+        bundledAyahs
+      }
     }
 
     // Pre-cache neighboring Juz in background to guarantee zero page turn latency
@@ -55,19 +103,35 @@ class QuranRepositoryImpl(
     return result
   }
 
+  private fun getBundledJuzAyahs(juzNumber: Int): List<Ayah> {
+    return assetJuzCache[juzNumber] ?: loadJuzFromAssets(juzNumber).also { assetJuzCache[juzNumber] = it }
+  }
+
   private fun preloadNeighbors(currentJuz: Int) {
     preloadScope.launch {
-      if (currentJuz > 1 && !juzCache.containsKey(currentJuz - 1)) {
-        try {
-          val prevAyahs = loadJuzFromAssets(currentJuz - 1)
-          juzCache[currentJuz - 1] = prevAyahs
-        } catch (_: Exception) {}
-      }
-      if (currentJuz < 30 && !juzCache.containsKey(currentJuz + 1)) {
-        try {
-          val nextAyahs = loadJuzFromAssets(currentJuz + 1)
-          juzCache[currentJuz + 1] = nextAyahs
-        } catch (_: Exception) {}
+      val neighbors = listOf(currentJuz - 1, currentJuz + 1).filter { it in 1..30 }
+      for (neighbor in neighbors) {
+        val key = juzCacheKey(neighbor)
+        if (!juzCache.containsKey(key)) {
+          runCatching {
+            val bundled = getBundledJuzAyahs(neighbor)
+            val expectedCount = getJuzByNumber(neighbor)?.totalVerses ?: 0
+            val cached = quranCacheDao?.getJuzVerses(
+              neighbor,
+              QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX
+            ).orEmpty()
+            if (cached.isNotEmpty() && (expectedCount <= 0 || cached.size >= expectedCount)) {
+              juzCache[key] = cached.map { it.toAyah() }
+            } else {
+              val remote = QuranIndoPakScriptApi.fetchVersesByJuz(neighbor)
+              if (remote.isNotEmpty()) {
+                val enriched = QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, remote)
+                juzCache[key] = enriched
+                persistSurahVerses(enriched)
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -92,34 +156,48 @@ class QuranRepositoryImpl(
 
   override suspend fun getAyahsForSurah(surahNumber: Int): List<Ayah> {
     val clamped = surahNumber.coerceIn(1, 114)
-    surahCache[clamped]?.let { return it }
+    val cacheKey = surahCacheKey(clamped)
+    surahCache[cacheKey]?.let { return it }
 
     return withContext(Dispatchers.IO) {
-      // 1. Check persistent Room cache first for instant repeat opens
-      val cachedEntities = runCatching { quranCacheDao?.getSurahVerses(clamped).orEmpty() }.getOrDefault(emptyList())
+      // 1. Check persistent Room _indopak_v2 cache first for instant 0ms repeat opens
+      val cachedEntities = runCatching {
+        quranCacheDao?.getSurahVerses(clamped, QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX).orEmpty()
+      }.getOrDefault(emptyList())
       if (cachedEntities.isNotEmpty()) {
         val restored = cachedEntities.map { it.toAyah() }
-        surahCache[clamped] = restored
+        surahCache[cacheKey] = restored
         val oldestCachedAt = cachedEntities.minOf { it.cachedAt }
         if (ReaderTextRepository.isCacheStale(oldestCachedAt)) {
           preloadScope.launch {
             runCatching {
-              val fresh = loadSurahFromAssets(clamped)
-              surahCache[clamped] = fresh
-              persistSurahVerses(fresh)
+              val bundled = loadSurahFromAssets(clamped)
+              val remote = QuranIndoPakScriptApi.fetchVersesByChapter(clamped)
+              if (remote.isNotEmpty()) {
+                val fresh = QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundled, remote)
+                surahCache[cacheKey] = fresh
+                persistSurahVerses(fresh)
+              }
             }
           }
         }
         return@withContext restored
       }
 
-      // 2. Load from bundled Surah/Juz source and persist to Room with cachedAt timestamp
-      val ayahs = loadSurahFromAssets(clamped)
-      surahCache[clamped] = ayahs
-      preloadScope.launch {
-        runCatching { persistSurahVerses(ayahs) }
+      // 2. Load bundled assets and fetch official text_indopak_nastaleeq from Quran Foundation API v4
+      val bundledAyahs = loadSurahFromAssets(clamped)
+      val remoteVerses = QuranIndoPakScriptApi.fetchVersesByChapter(clamped)
+      if (remoteVerses.isNotEmpty()) {
+        val enriched = QuranIndoPakScriptApi.mergeRemoteIndoPakScript(bundledAyahs, remoteVerses)
+        surahCache[cacheKey] = enriched
+        preloadScope.launch {
+          runCatching { persistSurahVerses(enriched) }
+        }
+        enriched
+      } else {
+        // Offline fallback: return bundled ayahs gracefully without poisoning _indopak_v2 cache
+        bundledAyahs
       }
-      ayahs
     }
   }
 
@@ -130,7 +208,7 @@ class QuranRepositoryImpl(
 
     val ayahs = ArrayList<Ayah>()
     for (juzNum in matchingJuzNumbers) {
-      val juzAyahs = juzCache[juzNum] ?: loadJuzFromAssets(juzNum).also { juzCache[juzNum] = it }
+      val juzAyahs = getBundledJuzAyahs(juzNum)
       juzAyahs.forEach { ayah ->
         if (ayah.surahNumber == clampedSurah) {
           ayahs.add(ayah)
@@ -147,7 +225,7 @@ class QuranRepositoryImpl(
     val now = System.currentTimeMillis()
     val entities = ayahs.map { ayah ->
       CachedSurahVerseEntity(
-        verseKey = ayah.verseKey,
+        verseKey = versionedVerseKey(ayah.verseKey),
         surahNumber = ayah.surahNumber,
         ayahNumber = ayah.ayahNumber,
         juzNumber = ayah.juzNumber,
@@ -161,6 +239,9 @@ class QuranRepositoryImpl(
       )
     }
     dao.insertSurahVerses(entities)
+    runCatching {
+      dao.purgeStaleVersionVerses(QuranIndoPakScriptApi.VERSE_CACHE_VERSION_SUFFIX)
+    }
   }
 
   private fun CachedSurahVerseEntity.toAyah(): Ayah = Ayah(
@@ -189,6 +270,9 @@ class QuranRepositoryImpl(
       if (word.arabicIndopak != word.arabic) {
         obj.put("ip", word.arabicIndopak)
       }
+      if (word.charTypeName != WordTranslation.CHAR_TYPE_WORD) {
+        obj.put("ct", word.charTypeName)
+      }
       arr.put(obj)
     }
     return arr.toString()
@@ -202,8 +286,9 @@ class QuranRepositoryImpl(
       for (i in 0 until arr.length()) {
         val obj = arr.optJSONObject(i) ?: continue
         val ar = obj.optString("ar", "")
-        val ip = obj.optString("ip", ar).ifBlank { ar }
+        val ip = obj.optString("ip", ar).ifEmpty { ar }
         val tr = if (obj.has("tr") && !obj.isNull("tr")) obj.optString("tr") else null
+        val ct = obj.optString("ct", WordTranslation.CHAR_TYPE_WORD).ifBlank { WordTranslation.CHAR_TYPE_WORD }
         words.add(
           WordTranslation(
             id = obj.optInt("id", i + 1),
@@ -211,7 +296,8 @@ class QuranRepositoryImpl(
             arabic = ar,
             english = obj.optString("en", ""),
             transliteration = tr,
-            arabicIndopak = ip
+            arabicIndopak = ip,
+            charTypeName = ct
           )
         )
       }
@@ -245,7 +331,7 @@ class QuranRepositoryImpl(
     return withContext(Dispatchers.IO) {
       val matches = ArrayList<Ayah>(limit.coerceAtMost(100))
       for (juzNum in 1..30) {
-        val juzAyahs = juzCache[juzNum] ?: loadJuzFromAssets(juzNum).also { juzCache[juzNum] = it }
+        val juzAyahs = getBundledJuzAyahs(juzNum)
         for (ayah in juzAyahs) {
           val matched = if (isArabicQuery) {
             normalizeArabicForSearch(ayah.arabicText).contains(normalizedArabicQuery) ||

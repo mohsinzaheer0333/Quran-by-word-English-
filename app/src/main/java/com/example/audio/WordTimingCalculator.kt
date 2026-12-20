@@ -81,16 +81,17 @@ class WordTimingRepository(
     rawSegments: List<WordTimingSegment>,
     words: List<WordTranslation>
   ): List<WordTimingSegment> {
-    if (rawSegments.isEmpty() || words.isEmpty()) {
-      return WordTimingCalculator.buildPhoneticFallbackSegments(words)
+    val spokenWords = words.filterNot { it.isPause }
+    if (rawSegments.isEmpty() || spokenWords.isEmpty()) {
+      return WordTimingCalculator.buildPhoneticFallbackSegments(spokenWords)
     }
-    val validPositions = words.map { it.position }.toSet()
+    val validPositions = spokenWords.map { it.position }.toSet()
     val filtered = rawSegments.filter { it.wordPosition in validPositions }
     // Require reasonable coverage of the verse's words; otherwise use phonetic fallback
-    return if (filtered.size >= (words.size * 0.6f).toInt().coerceAtLeast(1)) {
+    return if (filtered.size >= (spokenWords.size * 0.6f).toInt().coerceAtLeast(1)) {
       filtered.sortedBy { it.startMs.takeIf { ms -> ms > 0L } ?: (it.startFraction * 1_000_000f).toLong() }
     } else {
-      WordTimingCalculator.buildPhoneticFallbackSegments(words)
+      WordTimingCalculator.buildPhoneticFallbackSegments(spokenWords)
     }
   }
 }
@@ -228,18 +229,19 @@ object WordTimingCalculator {
    * based on base Arabic letters, Madd elongation letters, and Shaddah doubling.
    */
   fun buildPhoneticFallbackSegments(words: List<WordTranslation>): List<WordTimingSegment> {
-    if (words.isEmpty()) return emptyList()
+    val spokenWords = words.filterNot { it.isPause }
+    if (spokenWords.isEmpty()) return emptyList()
 
-    val weights = words.map { word -> estimateArabicWordWeight(word.arabic) }
+    val weights = spokenWords.map { word -> estimateArabicWordWeight(word.arabic) }
     val totalWeight = weights.sum().coerceAtLeast(1f)
     val activeStart = 0.02f
     val activeSpan = 0.95f
 
     var cursor = activeStart
-    return words.mapIndexed { index, word ->
+    return spokenWords.mapIndexed { index, word ->
       val span = (weights[index] / totalWeight) * activeSpan
       val start = cursor
-      val end = if (index == words.lastIndex) 1.0f else (cursor + span).coerceAtMost(1.0f)
+      val end = if (index == spokenWords.lastIndex) 1.0f else (cursor + span).coerceAtMost(1.0f)
       cursor = end
       WordTimingSegment(
         wordPosition = word.position,

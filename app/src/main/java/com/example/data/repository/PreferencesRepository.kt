@@ -71,7 +71,7 @@ class PreferencesRepository(context: Context) {
   val selectedQariId: StateFlow<String> = _selectedQariId.asStateFlow()
 
   private val _pageScale = MutableStateFlow(
-    prefs.getFloat(KEY_PAGE_SCALE, 1.0f).coerceIn(0.80f, 1.35f)
+    prefs.getFloat(KEY_PAGE_SCALE, 0.80f).coerceIn(0.50f, 1.15f)
   )
   val pageScale: StateFlow<Float> = _pageScale.asStateFlow()
 
@@ -265,7 +265,7 @@ class PreferencesRepository(context: Context) {
   }
 
   fun setPageScale(scale: Float) {
-    val snapped = (kotlin.math.round(scale.coerceIn(0.80f, 1.35f) * 20f) / 20f).coerceIn(0.80f, 1.35f)
+    val snapped = (kotlin.math.round(scale.coerceIn(0.50f, 1.15f) * 20f) / 20f).coerceIn(0.50f, 1.15f)
     prefs.edit().putFloat(KEY_PAGE_SCALE, snapped).apply()
     _pageScale.value = snapped
   }
@@ -326,7 +326,7 @@ class PreferencesRepository(context: Context) {
     private const val KEY_SPEAK_ENGLISH_AFTER_WORD = "key_speak_english_after_word"
     private const val KEY_AUDIO_PLAYBACK_SPEED = "key_audio_playback_speed"
     private const val KEY_SELECTED_QARI_ID = "key_selected_qari_id"
-    private const val KEY_PAGE_SCALE = "key_reader_page_scale"
+    private const val KEY_PAGE_SCALE = "key_reader_page_scale_v2"
     private const val KEY_TRANSLATION_BOOK_ID = "key_reader_translation_book_id"
     private const val KEY_TAFSIR_BOOK_ID = "key_reader_tafsir_book_id"
     private const val KEY_TAFSIR_VISIBLE = "key_reader_tafsir_visible"

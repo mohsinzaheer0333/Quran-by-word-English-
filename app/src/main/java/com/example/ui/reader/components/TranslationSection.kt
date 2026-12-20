@@ -30,15 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -57,24 +53,27 @@ import com.example.ui.theme.NotoNaskhArabicFontFamily
 import com.example.ui.theme.UrduFontManager
 import com.example.ui.theme.UrduPlatformTextStyle
 
-private val TafseerInnerBoxShape = RoundedCornerShape(7.dp)
+private val TafseerDrawerShape = RoundedCornerShape(8.dp)
 private val ClosePillShape = RoundedCornerShape(5.dp)
-private val DashedBorderEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
-private val Style4EGold = Color(0xFFB6862C)
+private val OfflineNoticeShape = RoundedCornerShape(7.dp)
+private val Style4EGold = Color(0xFFB08538)
 
 /**
- * Full Translation Section directly below `wbw-grid`:
- * - Separated by a `1.dp` top divider
- * - Selected translator's name (`10.5.sp` gold)
- * - Language-authentic typography scaled by `pageScale`:
- *   * English (LTR): `Merriweather` (`13.5.sp * pageScale`)
- *   * Urdu (RTL): `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, `15.5.sp * pageScale`, `2.25x` line-height, `includeFontPadding = true`)
- *   * Arabic (RTL): `Noto Naskh Arabic` (`16.5.sp * pageScale`, line-height `1.85`)
+ * Exact Translation Section (`.tr-meta` + `.tr-txt`) directly below `wbw-grid`:
+ * - Top divider `1.dp` (`--line`), top padding `(6 + 5 * s).dp`
+ * - Very small, softly faded translator name (`.tr-meta`):
+ *   * English: `8.5.sp` Regular, `--muted` alpha `0.48f`, `3.dp` bottom spacing
+ *   * Urdu: `Noto Nastaliq Urdu`, `9.sp` Regular, `1.65x`, RTL right-aligned, `--muted` alpha `0.46f`, `3.dp` bottom spacing
+ *   * Arabic: `Noto Naskh Arabic`, `9.5.sp` Regular, RTL right-aligned, `--muted` alpha `0.48f`, `3.dp` bottom spacing
+ * - Translation body text (`.tr-txt`):
+ *   * English: `Merriweather` Regular, `(13 * s).sp`, `1.7x`
+ *   * Urdu: `Noto Nastaliq Urdu` Regular, `(14.5 * s).sp`, `2.35x`, RTL right-aligned
+ *   * Arabic: `Noto Naskh Arabic` Regular, `(15 * s).sp`, `1.95x`, RTL right-aligned
  */
 @Composable
 fun TranslationSection(
   translation: String,
-  pageScale: Float = 1.0f,
+  pageScale: Float = 0.80f,
   label: String = "Saheeh International",
   language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   isUsingFallbackEnglish: Boolean = false,
@@ -85,8 +84,8 @@ fun TranslationSection(
 ) {
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
-  val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
-  val cleanTranslation = androidx.compose.runtime.remember(translation) {
+  val s = pageScale.coerceIn(0.50f, 1.15f)
+  val cleanTranslation = remember(translation) {
     if (!translation.contains('<')) translation else QuranRepositoryImpl.stripTranslationFootnotes(translation)
   }
 
@@ -99,24 +98,41 @@ fun TranslationSection(
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val textSizeSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
-    ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
-    ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 14.5f * s
+    ReaderTextLanguage.ARABIC -> 15f * s
+    ReaderTextLanguage.ENGLISH -> 13f * s
   }
   val lineHeightSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(textSizeSp)
-    ReaderTextLanguage.ARABIC -> textSizeSp * 1.85f
-    ReaderTextLanguage.ENGLISH -> textSizeSp * 1.62f
+    ReaderTextLanguage.URDU -> textSizeSp * 2.35f
+    ReaderTextLanguage.ARABIC -> textSizeSp * 1.95f
+    ReaderTextLanguage.ENGLISH -> textSizeSp * 1.7f
   }
+
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
   val isUrduLabel = language == ReaderTextLanguage.URDU || UrduFontManager.containsUrduCharacters(label)
-  val isRtlLabel = isUrduLabel || (!isUsingFallbackEnglish && language.isRtl)
-  val labelSizeSp = if (isUrduLabel) 13.5f else 10.5f
-  val labelLineHeightSp = if (isUrduLabel) UrduFontManager.urduLineHeightSp(labelSizeSp) else 15f
+  val isArabicLabel = !isUrduLabel && !isUsingFallbackEnglish && language == ReaderTextLanguage.ARABIC
+  val isRtlLabel = isUrduLabel || isArabicLabel
+
+  val labelFontFamily = when {
+    isUrduLabel -> urduFontFamily
+    isArabicLabel -> NotoNaskhArabicFontFamily
+    else -> FontFamily.SansSerif
+  }
+  val labelSizeSp = when {
+    isUrduLabel -> 9f
+    isArabicLabel -> 9.5f
+    else -> 8.5f
+  }
+  val labelLineHeightSp = when {
+    isUrduLabel -> labelSizeSp * 1.65f
+    isArabicLabel -> labelSizeSp * 1.45f
+    else -> 11.5f
+  }
+  val labelAlpha = if (isUrduLabel) 0.46f else 0.48f
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = modifier.fillMaxWidth()) {
-      // `1.dp` top divider
+      // `1.dp` top divider (`--line`)
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -124,9 +140,10 @@ fun TranslationSection(
           .background(noorColors.cardBorder)
       )
 
-      Spacer(modifier = Modifier.height(8.dp))
+      // Top padding `(6 + 5 * s).dp`
+      Spacer(modifier = Modifier.height((6f + 5f * s).dp))
 
-      // Selected translator's name (`10.5.sp` / Urdu `13.5.sp` gold) + smooth loading indicator while fetching
+      // Subtle / semi-invisible translator book name (`.tr-meta`) + loading spinner if fetching
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,17 +154,11 @@ fun TranslationSection(
         ) {
           Text(
             text = label,
-            fontFamily = when {
-              isUrduLabel -> urduFontFamily
-              isUsingFallbackEnglish -> FontFamily.SansSerif
-              language == ReaderTextLanguage.ARABIC -> NotoNaskhArabicFontFamily
-              else -> FontFamily.SansSerif
-            },
+            fontFamily = labelFontFamily,
             fontSize = labelSizeSp.sp,
             lineHeight = labelLineHeightSp.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (isRtlLabel) 0.sp else 0.2.sp,
-            color = goldColor,
+            fontWeight = FontWeight.Normal,
+            color = noorColors.mutedText.copy(alpha = labelAlpha),
             style = if (isUrduLabel) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -158,16 +169,17 @@ fun TranslationSection(
 
         if (isLoading) {
           CircularProgressIndicator(
-            strokeWidth = 1.6.dp,
+            strokeWidth = 1.5.dp,
             color = goldColor,
             modifier = Modifier
               .padding(start = 6.dp)
-              .size(11.dp)
+              .size(10.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(4.dp))
+      // Bottom spacing `3.dp`
+      Spacer(modifier = Modifier.height(3.dp))
 
       if (!offlineErrorMessage.isNullOrBlank() && !isLoading) {
         OfflineRetryNotice(
@@ -179,6 +191,7 @@ fun TranslationSection(
         Spacer(modifier = Modifier.height(6.dp))
       }
 
+      // Translation body text (`.tr-txt`)
       CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
       ) {
@@ -199,11 +212,14 @@ fun TranslationSection(
 }
 
 /**
- * Expandable Per-Ayah Tafseer Drawer at the bottom of the Ayah card:
- * - Smoothly expands a dashed-border section showing Tafsir title & author (`11.5.sp`) + `Close ✕`
- * - Renders Tafsir text inside a subtle rounded box in `Merriweather` (English LTR),
- *   `Noto Nastaliq Urdu` (SIL OFL 1.1, `LocalUrduFontFamily`, Urdu RTL, `15.5.sp * pageScale`, `2.25x` line-height, `includeFontPadding = true`),
- *   or `Noto Naskh Arabic` (Arabic RTL), scaled by `pageScale`.
+ * Exact Expanded Tafseer Drawer (`.taf-drawer`):
+ * - Top margin `7.dp`, background `--tint`, `1.dp` border `--line`, `8.dp` radius, padding `8.dp x 10.dp`
+ * - Drawer header (`.td-h`): bottom padding `4.dp`, `1.dp` divider `--line`, bottom margin `4.dp`,
+ *   `9.5.sp` Medium gold Tafseer name on left + `20.dp x 20.dp` close button (`5.dp` radius) on right
+ * - Drawer body (`.td-b`):
+ *   * English: `Merriweather` `(12 * s).sp`, `1.72x`
+ *   * Urdu: `Noto Nastaliq Urdu` `(13 * s).sp`, `2.35x`, RTL
+ *   * Arabic: `Noto Naskh Arabic` `(13.5 * s).sp`, `1.9x`, RTL
  */
 @Composable
 fun TafseerSection(
@@ -212,7 +228,7 @@ fun TafseerSection(
   bookAuthor: String,
   tafseerText: String?,
   isLoading: Boolean,
-  pageScale: Float = 1.0f,
+  pageScale: Float = 0.80f,
   language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   onClose: () -> Unit,
   onRetry: (() -> Unit)? = null,
@@ -222,9 +238,7 @@ fun TafseerSection(
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val goldColor = if (noorColors.isDark) noorColors.primaryGold else Style4EGold
-  val accentColor = if (noorColors.isDark) noorColors.primaryGold else Color(0xFF7A5410)
-  val dashColor = goldColor.copy(alpha = if (noorColors.isDark) 0.45f else 0.48f)
-  val effectiveScale = pageScale.coerceIn(0.80f, 1.35f)
+  val s = pageScale.coerceIn(0.50f, 1.15f)
   val hasContent = !tafseerText.isNullOrBlank()
   val renderLanguage = if (hasContent) language else ReaderTextLanguage.ENGLISH
   val renderRtl = renderLanguage.isRtl
@@ -237,14 +251,14 @@ fun TafseerSection(
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val bodySizeSp = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> 15.5f * effectiveScale
-    ReaderTextLanguage.ARABIC -> 16.5f * effectiveScale
-    ReaderTextLanguage.ENGLISH -> 13.5f * effectiveScale
+    ReaderTextLanguage.URDU -> 13f * s
+    ReaderTextLanguage.ARABIC -> 13.5f * s
+    ReaderTextLanguage.ENGLISH -> 12f * s
   }
   val bodyLineHeightSp = when (renderLanguage) {
-    ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(bodySizeSp)
-    ReaderTextLanguage.ARABIC -> bodySizeSp * 1.88f
-    ReaderTextLanguage.ENGLISH -> bodySizeSp * 1.64f
+    ReaderTextLanguage.URDU -> bodySizeSp * 2.35f
+    ReaderTextLanguage.ARABIC -> bodySizeSp * 1.9f
+    ReaderTextLanguage.ENGLISH -> bodySizeSp * 1.72f
   }
 
   AnimatedVisibility(
@@ -257,35 +271,26 @@ fun TafseerSection(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = 10.dp)
-          .drawBehind {
-            val strokePx = 1.dp.toPx()
-            val radiusPx = 8.dp.toPx()
-            drawRoundRect(
-              color = dashColor,
-              topLeft = Offset(strokePx / 2f, strokePx / 2f),
-              size = size.copy(
-                width = (size.width - strokePx).coerceAtLeast(0f),
-                height = (size.height - strokePx).coerceAtLeast(0f)
-              ),
-              cornerRadius = CornerRadius(radiusPx, radiusPx),
-              style = Stroke(width = strokePx, pathEffect = DashedBorderEffect)
-            )
-          }
-          .padding(10.dp)
+          .padding(top = 7.dp)
+          .clip(TafseerDrawerShape)
+          .background(noorColors.fullAyahBoxBackground)
+          .border(1.dp, noorColors.cardBorder, TafseerDrawerShape)
+          .padding(vertical = 8.dp, horizontal = 10.dp)
           .testTag("ayah_tafseer_drawer_$verseTag")
       ) {
-        // Drawer Header: Tafsir Title & Author (`11.5.sp`) + `Close ✕` Button
+        // Drawer Header (`.td-h`): bottom padding `4.dp`, `1.dp` divider `--line`, bottom margin `4.dp`
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          val headerSizeSp = if (isHeaderUrdu) 13.5f else 11.5f
+          val headerSizeSp = 9.5f
           val headerLineHeightSp = when (language) {
-            ReaderTextLanguage.URDU -> UrduFontManager.urduLineHeightSp(headerSizeSp)
+            ReaderTextLanguage.URDU -> headerSizeSp * 1.95f
             ReaderTextLanguage.ARABIC -> headerSizeSp * 1.55f
-            ReaderTextLanguage.ENGLISH -> 15.5f
+            ReaderTextLanguage.ENGLISH -> 13f
           }
           CompositionLocalProvider(
             LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -299,8 +304,8 @@ fun TafseerSection(
               },
               fontSize = headerSizeSp.sp,
               lineHeight = headerLineHeightSp.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = accentColor,
+              fontWeight = FontWeight.Medium,
+              color = goldColor,
               textAlign = if (language.isRtl) TextAlign.Right else TextAlign.Left,
               style = if (isHeaderUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
               maxLines = 2,
@@ -315,7 +320,7 @@ fun TafseerSection(
             modifier = Modifier
               .size(20.dp)
               .clip(ClosePillShape)
-              .background(noorColors.homeSubtleSurface)
+              .background(MaterialTheme.colorScheme.surface)
               .border(1.dp, noorColors.cardBorder, ClosePillShape)
               .clickable(onClick = onClose)
               .testTag("ayah_tafseer_close_$verseTag"),
@@ -330,71 +335,71 @@ fun TafseerSection(
           }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Subtle Rounded Box containing Tafsir text
+        // `1.dp` bottom divider `--line` + `4.dp` bottom margin
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(TafseerInnerBoxShape)
-            .background(noorColors.homeSubtleSurface)
-            .border(1.dp, noorColors.cardBorder.copy(alpha = 0.7f), TafseerInnerBoxShape)
-            .padding(horizontal = 11.dp, vertical = 10.dp)
-        ) {
-          if (isLoading && !hasContent) {
-            CompositionLocalProvider(
-              LocalLayoutDirection provides if (isHeaderUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
+            .height(1.dp)
+            .background(noorColors.cardBorder)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Drawer Body (`.td-b`)
+        if (isLoading && !hasContent) {
+          CompositionLocalProvider(
+            LocalLayoutDirection provides if (isHeaderUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                CircularProgressIndicator(
-                  strokeWidth = 1.8.dp,
-                  color = goldColor,
-                  modifier = Modifier.size(14.dp)
-                )
-                Text(
-                  text = if (isHeaderUrdu) "لوڈ ہو رہا ہے: $bookName..." else "Loading $bookName...",
-                  fontFamily = if (isHeaderUrdu) urduFontFamily else FontFamily.SansSerif,
-                  fontSize = if (isHeaderUrdu) 13.sp else 12.sp,
-                  lineHeight = if (isHeaderUrdu) UrduFontManager.urduLineHeightSp(13f).sp else 16.sp,
-                  textAlign = if (isHeaderUrdu) TextAlign.Right else TextAlign.Left,
-                  style = if (isHeaderUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
-                  color = noorColors.mutedText
-                )
-              }
-            }
-          } else if (hasContent) {
-            CompositionLocalProvider(
-              LocalLayoutDirection provides if (renderRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ) {
+              CircularProgressIndicator(
+                strokeWidth = 1.6.dp,
+                color = goldColor,
+                modifier = Modifier.size(13.dp)
+              )
               Text(
-                text = tafseerText!!,
-                fontFamily = bodyFont,
-                fontSize = bodySizeSp.sp,
-                fontWeight = FontWeight.Normal,
-                lineHeight = bodyLineHeightSp.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = if (renderRtl) TextAlign.Right else TextAlign.Left,
-                style = if (isBodyUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
-                modifier = Modifier.fillMaxWidth()
+                text = if (isHeaderUrdu) "لوڈ ہو رہا ہے: $bookName..." else "Loading $bookName...",
+                fontFamily = if (isHeaderUrdu) urduFontFamily else FontFamily.SansSerif,
+                fontSize = if (isHeaderUrdu) 12.sp else 11.sp,
+                lineHeight = if (isHeaderUrdu) (12f * 2.1f).sp else 15.sp,
+                textAlign = if (isHeaderUrdu) TextAlign.Right else TextAlign.Left,
+                style = if (isHeaderUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+                color = noorColors.mutedText
               )
             }
-          } else {
-            val politeMessage = when (language) {
-              ReaderTextLanguage.URDU -> "آپ آف لائن ہیں اور یہ تفسیر محفوظ نہیں ہے۔ $bookName لوڈ کرنے کے لیے انٹرنیٹ سے منسلک ہو کر دوبارہ کوشش کریں۔"
-              ReaderTextLanguage.ARABIC -> "أنت غير متصل بالإنترنت وهذا التفسير غير محفوظ بعد. يرجى الاتصال لإعادة تحميل $bookName."
-              ReaderTextLanguage.ENGLISH -> "You're offline and this commentary isn't cached yet. Please connect to load $bookName."
-            }
-            OfflineRetryNotice(
-              message = politeMessage,
-              language = language,
-              onRetry = onRetry,
-              testTag = "tafseer_retry_button_$verseTag"
+          }
+        } else if (hasContent) {
+          CompositionLocalProvider(
+            LocalLayoutDirection provides if (renderRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+          ) {
+            Text(
+              text = tafseerText!!,
+              fontFamily = bodyFont,
+              fontSize = bodySizeSp.sp,
+              fontWeight = FontWeight.Normal,
+              lineHeight = bodyLineHeightSp.sp,
+              color = MaterialTheme.colorScheme.onSurface,
+              textAlign = if (renderRtl) TextAlign.Right else TextAlign.Left,
+              style = if (isBodyUrdu) LocalTextStyle.current.copy(platformStyle = UrduPlatformTextStyle) else LocalTextStyle.current,
+              modifier = Modifier.fillMaxWidth()
             )
           }
+        } else {
+          val politeMessage = when (language) {
+            ReaderTextLanguage.URDU -> "آپ آف لائن ہیں اور یہ تفسیر محفوظ نہیں ہے۔ $bookName لوڈ کرنے کے لیے انٹرنیٹ سے منسلک ہو کر دوبارہ کوشش کریں۔"
+            ReaderTextLanguage.ARABIC -> "أنت غير متصل بالإنترنت وهذا التفسير غير محفوظ بعد. يرجى الاتصال لإعادة تحميل $bookName."
+            ReaderTextLanguage.ENGLISH -> "You're offline and this commentary isn't cached yet. Please connect to load $bookName."
+          }
+          OfflineRetryNotice(
+            message = politeMessage,
+            language = language,
+            onRetry = onRetry,
+            testTag = "tafseer_retry_button_$verseTag"
+          )
         }
       }
     }
@@ -417,9 +422,9 @@ private fun OfflineRetryNotice(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(TafseerInnerBoxShape)
+      .clip(OfflineNoticeShape)
       .background(noorColors.homeSubtleSurface)
-      .border(1.dp, goldColor.copy(alpha = 0.35f), TafseerInnerBoxShape)
+      .border(1.dp, goldColor.copy(alpha = 0.35f), OfflineNoticeShape)
       .padding(horizontal = 9.dp, vertical = 7.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically

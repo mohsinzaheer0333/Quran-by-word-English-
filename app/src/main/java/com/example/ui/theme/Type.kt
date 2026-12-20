@@ -58,7 +58,7 @@ val MerriweatherFontFamily = FontFamily(
 
 fun MushafScript.quranFontFamily(): FontFamily = when (this) {
   MushafScript.UTHMANI -> KfgqpcUthmanicFontFamily
-  MushafScript.INDOPAK -> IndoPakMushafFontFamily
+  MushafScript.INDOPAK -> IndoPakFontLoader.indoPakFontFamily.value
 }
 
 fun MushafScript.quranFontWeight(): FontWeight = when (this) {
