@@ -94,23 +94,61 @@ data class AudioPlaybackState(
 }
 
 object QuranAudioUrls {
-  val SUPPORTED_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f)
+  val SUPPORTED_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
   /**
-   * Cycles playback speed in order: 0.75x -> 1.0x -> 1.25x -> 1.5x -> 0.75x.
+   * Snaps any raw float to the closest supported speed in [SUPPORTED_SPEEDS].
    */
-  fun nextSpeed(current: Float): Float = when {
-    current < 0.88f -> 1.0f
-    current < 1.12f -> 1.25f
-    current < 1.38f -> 1.5f
-    else -> 0.75f
+  fun sanitizeSpeed(raw: Float): Float {
+    var best = SUPPORTED_SPEEDS[1]
+    var bestDist = Float.MAX_VALUE
+    for (candidate in SUPPORTED_SPEEDS) {
+      val dist = kotlin.math.abs(raw - candidate)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = candidate
+      }
+    }
+    return best
   }
 
-  fun formatSpeed(speed: Float): String = when {
-    speed < 0.88f -> "0.75x"
-    speed < 1.12f -> "1.0x"
-    speed < 1.38f -> "1.25x"
-    else -> "1.5x"
+  fun speedIndex(current: Float): Int {
+    val snapped = sanitizeSpeed(current)
+    val idx = SUPPORTED_SPEEDS.indexOfFirst { kotlin.math.abs(it - snapped) < 0.01f }
+    return if (idx >= 0) idx else 1
+  }
+
+  /**
+   * Steps one index down through [SUPPORTED_SPEEDS], clamped at `0.75x`.
+   */
+  fun previousSpeed(current: Float): Float {
+    val idx = (speedIndex(current) - 1).coerceAtLeast(0)
+    return SUPPORTED_SPEEDS[idx]
+  }
+
+  /**
+   * Steps one index up through [SUPPORTED_SPEEDS], clamped at `2.0x`.
+   */
+  fun nextClampedSpeed(current: Float): Float {
+    val idx = (speedIndex(current) + 1).coerceAtMost(SUPPORTED_SPEEDS.lastIndex)
+    return SUPPORTED_SPEEDS[idx]
+  }
+
+  /**
+   * Cycles playback speed one step at a time through 0.75x -> 1.0x -> 1.25x -> 1.5x -> 1.75x -> 2.0x -> 0.75x.
+   */
+  fun nextSpeed(current: Float): Float {
+    val nextIdx = (speedIndex(current) + 1) % SUPPORTED_SPEEDS.size
+    return SUPPORTED_SPEEDS[nextIdx]
+  }
+
+  fun formatSpeed(speed: Float): String = when (sanitizeSpeed(speed)) {
+    0.75f -> "0.75x"
+    1.0f -> "1.0x"
+    1.25f -> "1.25x"
+    1.5f -> "1.5x"
+    1.75f -> "1.75x"
+    else -> "2.0x"
   }
 
   /**

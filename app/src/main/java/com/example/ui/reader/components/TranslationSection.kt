@@ -77,6 +77,7 @@ private val Style4EGold = Color(0xFFB08538)
 fun TranslationSection(
   translation: String,
   pageScale: Float = 0.80f,
+  translationScale: Float = 1.0f,
   label: String = "Saheeh International",
   language: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
   isUsingFallbackEnglish: Boolean = false,
@@ -88,6 +89,7 @@ fun TranslationSection(
   val noorColors = LocalNoorColors.current
   val urduFontFamily = LocalUrduFontFamily.current
   val s = pageScale.coerceIn(0.50f, 1.15f)
+  val trScale = translationScale.coerceIn(0.80f, 1.30f)
   val cleanTranslation = remember(translation) {
     if (!translation.contains('<')) translation else QuranRepositoryImpl.stripTranslationFootnotes(translation)
   }
@@ -101,9 +103,9 @@ fun TranslationSection(
     ReaderTextLanguage.ENGLISH -> MerriweatherFontFamily
   }
   val textSizeSp = when (effectiveLanguage) {
-    ReaderTextLanguage.URDU -> 14.5f * s
-    ReaderTextLanguage.ARABIC -> 15f * s
-    ReaderTextLanguage.ENGLISH -> 13f * s
+    ReaderTextLanguage.URDU -> 14.5f * s * trScale
+    ReaderTextLanguage.ARABIC -> 15f * s * trScale
+    ReaderTextLanguage.ENGLISH -> 13f * s * trScale
   }
   val lineHeightSp = when (effectiveLanguage) {
     ReaderTextLanguage.URDU -> textSizeSp * 2.35f

@@ -152,15 +152,35 @@ class QuranAudioTimingTest {
   }
 
   @Test
-  fun playbackSpeed_cyclesThrough075_100_125_150() {
+  fun playbackSpeed_cyclesAndStepsThrough075_100_125_150_175_200() {
     assertEquals(1.0f, QuranAudioUrls.nextSpeed(0.75f), 0.001f)
     assertEquals(1.25f, QuranAudioUrls.nextSpeed(1.0f), 0.001f)
     assertEquals(1.5f, QuranAudioUrls.nextSpeed(1.25f), 0.001f)
-    assertEquals(0.75f, QuranAudioUrls.nextSpeed(1.5f), 0.001f)
+    assertEquals(1.75f, QuranAudioUrls.nextSpeed(1.5f), 0.001f)
+    assertEquals(2.0f, QuranAudioUrls.nextSpeed(1.75f), 0.001f)
+    assertEquals(0.75f, QuranAudioUrls.nextSpeed(2.0f), 0.001f)
+
+    // One-index clamped +/- stepping
+    assertEquals(0.75f, QuranAudioUrls.previousSpeed(0.75f), 0.001f)
+    assertEquals(0.75f, QuranAudioUrls.previousSpeed(1.0f), 0.001f)
+    assertEquals(1.0f, QuranAudioUrls.previousSpeed(1.25f), 0.001f)
+    assertEquals(1.25f, QuranAudioUrls.previousSpeed(1.5f), 0.001f)
+    assertEquals(1.5f, QuranAudioUrls.previousSpeed(1.75f), 0.001f)
+    assertEquals(1.75f, QuranAudioUrls.previousSpeed(2.0f), 0.001f)
+
+    assertEquals(1.0f, QuranAudioUrls.nextClampedSpeed(0.75f), 0.001f)
+    assertEquals(1.25f, QuranAudioUrls.nextClampedSpeed(1.0f), 0.001f)
+    assertEquals(1.5f, QuranAudioUrls.nextClampedSpeed(1.25f), 0.001f)
+    assertEquals(1.75f, QuranAudioUrls.nextClampedSpeed(1.5f), 0.001f)
+    assertEquals(2.0f, QuranAudioUrls.nextClampedSpeed(1.75f), 0.001f)
+    assertEquals(2.0f, QuranAudioUrls.nextClampedSpeed(2.0f), 0.001f)
+
     assertEquals("0.75x", QuranAudioUrls.formatSpeed(0.75f))
     assertEquals("1.0x", QuranAudioUrls.formatSpeed(1.0f))
     assertEquals("1.25x", QuranAudioUrls.formatSpeed(1.25f))
     assertEquals("1.5x", QuranAudioUrls.formatSpeed(1.5f))
+    assertEquals("1.75x", QuranAudioUrls.formatSpeed(1.75f))
+    assertEquals("2.0x", QuranAudioUrls.formatSpeed(2.0f))
   }
 
   @Test
@@ -353,7 +373,7 @@ class QuranAudioTimingTest {
 
   @Test
   fun audioPlaybackState_reportsBufferingAndSupportedSpeedsAccurately() {
-    assertEquals(listOf(0.75f, 1.0f, 1.25f, 1.5f), QuranAudioUrls.SUPPORTED_SPEEDS)
+    assertEquals(listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f), QuranAudioUrls.SUPPORTED_SPEEDS)
 
     val bufferingAyah = com.example.audio.AudioPlaybackState(
       mode = com.example.audio.AudioPlaybackMode.FULL_AYAH,

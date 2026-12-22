@@ -127,8 +127,11 @@ fun AyahCard(
   arabicFontSize: Float = 26f,
   translationFontSize: Float = 13.5f,
   pageScale: Float = 0.80f,
+  translationScale: Float = 1.0f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
+  showWordMeaning: Boolean = true,
   showTransliteration: Boolean = false,
+  isTranslationVisible: Boolean = true,
   translationOverride: String? = null,
   translationLabel: String = "Saheeh International",
   translationLanguage: ReaderTextLanguage = ReaderTextLanguage.ENGLISH,
@@ -310,6 +313,7 @@ fun AyahCard(
         verseTag = verseTag,
         verseEndNumber = verseEndNumber,
         mushafScript = mushafScript,
+        showWordMeaning = showWordMeaning,
         showTransliteration = showTransliteration,
         styles = resolvedStyles,
         quranTextStyle = quranTextStyle,
@@ -320,18 +324,21 @@ fun AyahCard(
         onWordClick = onWordClick
       )
 
-      // 4. Full Translation directly below `wbw-grid`
-      val hasOverride = !translationOverride.isNullOrBlank()
-      TranslationSection(
-        translation = if (hasOverride) translationOverride!! else ayah.englishTranslation,
-        pageScale = s,
-        label = translationLabel,
-        language = translationLanguage,
-        isUsingFallbackEnglish = translationLanguage != ReaderTextLanguage.ENGLISH && !hasOverride,
-        isLoading = isLoadingTranslation && !hasOverride,
-        offlineErrorMessage = if (!hasOverride) translationErrorMessage else null,
-        onRetryTranslation = onRetryTranslation
-      )
+      // 4. Full Translation directly below `wbw-grid` (hidden when user picks "Hidden")
+      if (isTranslationVisible) {
+        val hasOverride = !translationOverride.isNullOrBlank()
+        TranslationSection(
+          translation = if (hasOverride) translationOverride!! else ayah.englishTranslation,
+          pageScale = s,
+          translationScale = translationScale,
+          label = translationLabel,
+          language = translationLanguage,
+          isUsingFallbackEnglish = translationLanguage != ReaderTextLanguage.ENGLISH && !hasOverride,
+          isLoading = isLoadingTranslation && !hasOverride,
+          offlineErrorMessage = if (!hasOverride) translationErrorMessage else null,
+          onRetryTranslation = onRetryTranslation
+        )
+      }
 
       // 5. Footer row (`.tr-foot`)
       Spacer(modifier = Modifier.height(resolvedStyles.footerTopMargin))
@@ -623,6 +630,7 @@ private fun AyahMushafAndWordByWordSlot(
   verseTag: String,
   verseEndNumber: String,
   mushafScript: MushafScript,
+  showWordMeaning: Boolean,
   showTransliteration: Boolean,
   styles: ReaderCardStyles,
   quranTextStyle: TextStyle,
@@ -817,6 +825,7 @@ private fun AyahMushafAndWordByWordSlot(
       words = immutableWords,
       pageScale = s,
       mushafScript = mushafScript,
+      showWordMeaning = showWordMeaning,
       showTransliteration = showTransliteration,
       activeWordPosition = wordHighlight.activeWordPosition,
       isPlayingAudio = wordHighlight.isWordAudioActive,

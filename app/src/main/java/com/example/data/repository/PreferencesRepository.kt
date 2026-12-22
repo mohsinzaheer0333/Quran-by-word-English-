@@ -57,6 +57,14 @@ class PreferencesRepository(context: Context) {
   private val _showWordTransliteration = MutableStateFlow(prefs.getBoolean(KEY_SHOW_WORD_TRANSLITERATION, false))
   val showWordTransliteration: StateFlow<Boolean> = _showWordTransliteration.asStateFlow()
 
+  private val _showWordMeaning = MutableStateFlow(prefs.getBoolean(KEY_SHOW_WORD_MEANING, true))
+  val showWordMeaning: StateFlow<Boolean> = _showWordMeaning.asStateFlow()
+
+  private val _translationScale = MutableStateFlow(
+    prefs.getFloat(KEY_TRANSLATION_SCALE, 1.0f).coerceIn(0.80f, 1.30f)
+  )
+  val translationScale: StateFlow<Float> = _translationScale.asStateFlow()
+
   private val _speakEnglishAfterWord = MutableStateFlow(prefs.getBoolean(KEY_SPEAK_ENGLISH_AFTER_WORD, false))
   val speakEnglishAfterWord: StateFlow<Boolean> = _speakEnglishAfterWord.asStateFlow()
 
@@ -85,17 +93,18 @@ class PreferencesRepository(context: Context) {
   )
   val selectedTafsirBookId: StateFlow<String> = _selectedTafsirBookId.asStateFlow()
 
+  private val _isTranslationVisible = MutableStateFlow(
+    prefs.getBoolean(KEY_TRANSLATION_VISIBLE, true)
+  )
+  val isTranslationVisible: StateFlow<Boolean> = _isTranslationVisible.asStateFlow()
+
   private val _isTafsirVisible = MutableStateFlow(
     prefs.getBoolean(KEY_TAFSIR_VISIBLE, false)
   )
   val isTafsirVisible: StateFlow<Boolean> = _isTafsirVisible.asStateFlow()
 
-  private fun sanitizeAudioSpeed(raw: Float): Float = when {
-    raw < 0.88f -> 0.75f
-    raw < 1.12f -> 1.0f
-    raw < 1.38f -> 1.25f
-    else -> 1.5f
-  }
+  private fun sanitizeAudioSpeed(raw: Float): Float =
+    com.example.audio.QuranAudioUrls.sanitizeSpeed(raw)
 
   private fun getStoredAppTheme(): com.example.model.AppTheme {
     val storedName = prefs.getString(KEY_APP_THEME, null)
@@ -248,6 +257,17 @@ class PreferencesRepository(context: Context) {
     _showWordTransliteration.value = enabled
   }
 
+  fun setShowWordMeaning(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_SHOW_WORD_MEANING, enabled).apply()
+    _showWordMeaning.value = enabled
+  }
+
+  fun setTranslationScale(scale: Float) {
+    val snapped = (kotlin.math.round(scale.coerceIn(0.80f, 1.30f) * 20f) / 20f).coerceIn(0.80f, 1.30f)
+    prefs.edit().putFloat(KEY_TRANSLATION_SCALE, snapped).apply()
+    _translationScale.value = snapped
+  }
+
   fun setSpeakEnglishAfterWord(enabled: Boolean) {
     prefs.edit().putBoolean(KEY_SPEAK_ENGLISH_AFTER_WORD, enabled).apply()
     _speakEnglishAfterWord.value = enabled
@@ -278,6 +298,11 @@ class PreferencesRepository(context: Context) {
   fun setSelectedTafsirBookId(bookId: String) {
     prefs.edit().putString(KEY_TAFSIR_BOOK_ID, bookId).apply()
     _selectedTafsirBookId.value = bookId
+  }
+
+  fun setTranslationVisible(visible: Boolean) {
+    prefs.edit().putBoolean(KEY_TRANSLATION_VISIBLE, visible).apply()
+    _isTranslationVisible.value = visible
   }
 
   fun setTafsirVisible(visible: Boolean) {
@@ -323,11 +348,14 @@ class PreferencesRepository(context: Context) {
     private const val KEY_MUSHAF_PAGE_INDOPAK = "key_mushaf_page_indopak"
     private const val KEY_MUSHAF_TAJWEED_ENABLED = "key_mushaf_tajweed_enabled"
     private const val KEY_SHOW_WORD_TRANSLITERATION = "key_show_word_transliteration"
+    private const val KEY_SHOW_WORD_MEANING = "key_show_word_meaning"
+    private const val KEY_TRANSLATION_SCALE = "key_reader_translation_scale_v1"
     private const val KEY_SPEAK_ENGLISH_AFTER_WORD = "key_speak_english_after_word"
     private const val KEY_AUDIO_PLAYBACK_SPEED = "key_audio_playback_speed"
     private const val KEY_SELECTED_QARI_ID = "key_selected_qari_id"
     private const val KEY_PAGE_SCALE = "key_reader_page_scale_v2"
     private const val KEY_TRANSLATION_BOOK_ID = "key_reader_translation_book_id"
+    private const val KEY_TRANSLATION_VISIBLE = "key_reader_translation_visible"
     private const val KEY_TAFSIR_BOOK_ID = "key_reader_tafsir_book_id"
     private const val KEY_TAFSIR_VISIBLE = "key_reader_tafsir_visible"
   }

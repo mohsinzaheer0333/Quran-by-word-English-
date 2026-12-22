@@ -122,6 +122,7 @@ fun WordByWordSection(
   translationFontSize: Float = 10f * 0.80f,
   pageScale: Float = 0.80f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
+  showWordMeaning: Boolean = true,
   showTransliteration: Boolean = false,
   activeWordPosition: Int? = null,
   isPlayingAudio: Boolean = false,
@@ -135,6 +136,7 @@ fun WordByWordSection(
     words = immutableWords,
     pageScale = pageScale,
     mushafScript = mushafScript,
+    showWordMeaning = showWordMeaning,
     showTransliteration = showTransliteration,
     activeWordPosition = activeWordPosition,
     isPlayingAudio = isPlayingAudio,
@@ -151,6 +153,7 @@ internal fun WordByWordSectionImmutable(
   words: ImmutableList<WordTranslation>,
   pageScale: Float = 0.80f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
+  showWordMeaning: Boolean = true,
   showTransliteration: Boolean = false,
   activeWordPosition: Int? = null,
   isPlayingAudio: Boolean = false,
@@ -203,6 +206,7 @@ internal fun WordByWordSectionImmutable(
               pageScale = resolvedStyles.s,
               mushafScript = mushafScript,
               quranFontFamily = activeQuranFont,
+              showWordMeaning = showWordMeaning,
               showTransliteration = showTransliteration,
               isSelected = isHighlighted,
               isPlaying = isCardPlaying,
@@ -323,6 +327,7 @@ fun WordCard(
   pageScale: Float = 0.80f,
   mushafScript: MushafScript = MushafScript.UTHMANI,
   quranFontFamily: FontFamily? = null,
+  showWordMeaning: Boolean = true,
   showTransliteration: Boolean = false,
   isSelected: Boolean = false,
   isPlaying: Boolean = false,
@@ -443,21 +448,23 @@ fun WordCard(
         }
 
         // English Word Meaning below (`(10 * s).sp`, `lineHeight = 1.25x`)
-        Text(
-          text = word.english,
-          fontFamily = MerriweatherFontFamily,
-          fontSize = exactEnglishSp.sp,
-          fontWeight = if (isSpeakingMeaning) FontWeight.SemiBold else FontWeight.Normal,
-          color = if (isSpeakingMeaning) {
-            if (noorColors.isDark) resolvedStyles.wordCellGold else noorColors.emeraldAccent
-          } else {
-            noorColors.wordEnglishText
-          },
-          textAlign = TextAlign.Center,
-          lineHeight = (exactEnglishSp * 1.25f).sp,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis
-        )
+        if (showWordMeaning) {
+          Text(
+            text = word.english,
+            fontFamily = MerriweatherFontFamily,
+            fontSize = exactEnglishSp.sp,
+            fontWeight = if (isSpeakingMeaning) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSpeakingMeaning) {
+              if (noorColors.isDark) resolvedStyles.wordCellGold else noorColors.emeraldAccent
+            } else {
+              noorColors.wordEnglishText
+            },
+            textAlign = TextAlign.Center,
+            lineHeight = (exactEnglishSp * 1.25f).sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
       }
 
       // Tiny Speaker Icon inside Top-Right Corner (`.w-spk`)

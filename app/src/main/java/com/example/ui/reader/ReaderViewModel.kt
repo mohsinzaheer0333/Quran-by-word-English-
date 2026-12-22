@@ -49,11 +49,14 @@ data class ReaderUiState(
   val arabicFontSize: Float = 32f,
   val translationFontSize: Float = 15f,
   val pageScale: Float = 0.80f,
+  val translationScale: Float = 1.0f,
   val selectedLanguage: String = "en",
   val mushafScript: MushafScript = MushafScript.UTHMANI,
+  val showWordMeaning: Boolean = true,
   val showWordTransliteration: Boolean = false,
   val activeQari: QariInfo = QariCatalog.DEFAULT,
   val selectedTranslationBook: TranslationBook = ReaderTextCatalog.DEFAULT_TRANSLATION,
+  val isTranslationVisible: Boolean = true,
   val selectedTafsirBook: TafsirBook = ReaderTextCatalog.DEFAULT_TAFSIR,
   val isTafsirVisible: Boolean = false,
   val expandedTafsirVerseKeys: Set<String> = emptySet(),
@@ -128,6 +131,22 @@ class ReaderViewModel(
     }
 
     viewModelScope.launch {
+      preferencesRepository.showWordMeaning.collect { showMeaning ->
+        _uiState.update { current ->
+          current.copy(showWordMeaning = showMeaning)
+        }
+      }
+    }
+
+    viewModelScope.launch {
+      preferencesRepository.translationScale.collect { scale ->
+        _uiState.update { current ->
+          current.copy(translationScale = scale)
+        }
+      }
+    }
+
+    viewModelScope.launch {
       preferencesRepository.audioPlaybackSpeed.collect { speed ->
         audioPlayer?.setPlaybackSpeed(speed)
         if (audioPlayer == null) {
@@ -154,6 +173,12 @@ class ReaderViewModel(
     viewModelScope.launch {
       preferencesRepository.pageScale.collect { scale ->
         _uiState.update { it.copy(pageScale = scale) }
+      }
+    }
+
+    viewModelScope.launch {
+      preferencesRepository.isTranslationVisible.collect { visible ->
+        _uiState.update { it.copy(isTranslationVisible = visible) }
       }
     }
 
@@ -258,7 +283,19 @@ class ReaderViewModel(
     val next = QuranAudioUrls.nextSpeed(current)
     preferencesRepository.setAudioPlaybackSpeed(next)
     audioPlayer?.setPlaybackSpeed(next)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { it.copy(playbackSpeed = next) }
+    }
     return next
+  }
+
+  fun setAudioPlaybackSpeed(speed: Float) {
+    preferencesRepository.setAudioPlaybackSpeed(speed)
+    val sanitized = preferencesRepository.audioPlaybackSpeed.value
+    audioPlayer?.setPlaybackSpeed(sanitized)
+    if (audioPlayer == null) {
+      fallbackAudioState.update { it.copy(playbackSpeed = sanitized) }
+    }
   }
 
   fun setPlaybackLoopMode(mode: AyahPlaybackLoopMode) {
@@ -277,6 +314,10 @@ class ReaderViewModel(
     }
   }
 
+  fun setMushafScript(script: MushafScript) {
+    preferencesRepository.setMushafScript(script)
+  }
+
   fun toggleMushafScript() {
     val next = if (preferencesRepository.mushafScript.value == MushafScript.UTHMANI) {
       MushafScript.INDOPAK
@@ -284,6 +325,14 @@ class ReaderViewModel(
       MushafScript.UTHMANI
     }
     preferencesRepository.setMushafScript(next)
+  }
+
+  fun setShowWordMeaning(enabled: Boolean) {
+    preferencesRepository.setShowWordMeaning(enabled)
+  }
+
+  fun setShowWordTransliteration(enabled: Boolean) {
+    preferencesRepository.setShowWordTransliteration(enabled)
   }
 
   fun toggleWordTransliteration() {
@@ -301,6 +350,10 @@ class ReaderViewModel(
     setArabicFontSize(next)
   }
 
+  fun setAppTheme(theme: com.example.model.AppTheme) {
+    preferencesRepository.setAppTheme(theme)
+  }
+
   fun toggleThemeMode(currentlyDark: Boolean = false) {
     preferencesRepository.cycleAppTheme()
   }
@@ -313,9 +366,29 @@ class ReaderViewModel(
     preferencesRepository.setPageScale(0.80f)
   }
 
+  fun setTranslationScale(scale: Float) {
+    preferencesRepository.setTranslationScale(scale)
+  }
+
+  fun resetTranslationScale() {
+    preferencesRepository.setTranslationScale(1.0f)
+  }
+
+  fun setTranslationVisible(visible: Boolean) {
+    preferencesRepository.setTranslationVisible(visible)
+    _uiState.update { it.copy(isTranslationVisible = visible) }
+  }
+
   fun selectTranslationBook(book: TranslationBook) {
+    preferencesRepository.setTranslationVisible(true)
     preferencesRepository.setSelectedTranslationBookId(book.id)
-    _uiState.update { it.copy(selectedTranslationBook = book, translationErrorMessage = null) }
+    _uiState.update {
+      it.copy(
+        selectedTranslationBook = book,
+        isTranslationVisible = true,
+        translationErrorMessage = null
+      )
+    }
     refreshTranslationOverrides(book, _uiState.value.ayahs)
   }
 

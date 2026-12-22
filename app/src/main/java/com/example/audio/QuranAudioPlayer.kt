@@ -434,10 +434,10 @@ class QuranAudioPlayer(
   }
 
   /**
-   * Updates playback speed (0.75x / 1.0x / 1.25x / 1.5x) and applies it smoothly to the active audio stream.
+   * Updates playback speed (0.75x / 1.0x / 1.25x / 1.5x / 1.75x / 2.0x) and applies it smoothly to the active audio stream.
    */
   fun setPlaybackSpeed(speed: Float) {
-    val clamped = speed.coerceIn(0.75f, 1.5f)
+    val clamped = speed.coerceIn(0.75f, 2.0f)
     _state.update { it.copy(playbackSpeed = clamped) }
     val player = mediaPlayer
     if (player != null && isPrepared && _state.value.isPlaying) {
@@ -1034,7 +1034,7 @@ class QuranAudioPlayer(
 
   private fun applyPlaybackSpeed(player: MediaPlayer, speed: Float) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-      val clamped = speed.coerceIn(0.75f, 1.5f)
+      val clamped = speed.coerceIn(0.75f, 2.0f)
       try {
         val params = player.playbackParams
         params.speed = clamped
@@ -1129,7 +1129,7 @@ class QuranAudioPlayer(
       })
 
       try {
-        tts.setSpeechRate(_state.value.playbackSpeed.coerceIn(0.75f, 1.5f))
+        tts.setSpeechRate(_state.value.playbackSpeed.coerceIn(0.75f, 2.0f))
         val queued = tts.speak(englishText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (queued != TextToSpeech.SUCCESS) {
           clearToIdle()

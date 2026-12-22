@@ -34,11 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -118,6 +120,111 @@ private val HeaderCompactLineHeightStyle = LineHeightStyle(
   alignment = LineHeightStyle.Alignment.Center,
   trim = LineHeightStyle.Trim.Both
 )
+
+/**
+ * Clean minimal Reader Top Bar:
+ * - Left: Hamburger Menu button (opens the single left slide-out settings drawer)
+ * - Center/Left: Surah or Parah title
+ * - Right: Auto-Scroll trigger (expands into compact `❚❚ / − / 3x / + / ✕` capsule when active)
+ */
+@Composable
+fun ReaderCleanTopBar(
+  title: String,
+  showAutoScroll: Boolean = true,
+  isAutoScrollExpanded: Boolean,
+  isAutoScrollPlaying: Boolean,
+  autoScrollSpeed: Int,
+  onOpenMenu: () -> Unit,
+  onExpandAutoScroll: () -> Unit,
+  onToggleAutoScrollPlay: () -> Unit,
+  onDecreaseAutoScrollSpeed: () -> Unit,
+  onIncreaseAutoScrollSpeed: () -> Unit,
+  onCloseAutoScroll: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val noorColors = LocalNoorColors.current
+
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    shadowElevation = 2.dp,
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("reader_constant_sticky_header")
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 50.dp)
+          .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        // Left Hamburger Menu button with full 48.dp touch target
+        Box(
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(34.dp)
+            .clip(BackBtnShape)
+            .background(noorColors.homeSubtleSurface)
+            .border(1.dp, noorColors.cardBorder, BackBtnShape)
+            .clickable(onClick = onOpenMenu)
+            .testTag("reader_menu_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Menu,
+            contentDescription = "Open Menu",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(19.dp)
+          )
+        }
+
+        // Surah / Parah title
+        Text(
+          text = title,
+          fontFamily = FontFamily.SansSerif,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 15.5.sp,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f)
+            .testTag("reader_header_title")
+        )
+
+        // Right: Auto-Scroll trigger / compact `❚❚ / − / 3x / + / ✕` bar (hidden in Swipe mode)
+        if (showAutoScroll) {
+          Box(modifier = Modifier.padding(end = 2.dp)) {
+            Style4EAutoScrollControl(
+              isExpanded = isAutoScrollExpanded,
+              isPlaying = isAutoScrollPlaying,
+              speed = autoScrollSpeed,
+              onExpand = onExpandAutoScroll,
+              onTogglePlay = onToggleAutoScrollPlay,
+              onDecreaseSpeed = onDecreaseAutoScrollSpeed,
+              onIncreaseSpeed = onIncreaseAutoScrollSpeed,
+              onClose = onCloseAutoScroll
+            )
+          }
+        }
+      }
+
+      // `1.dp` bottom divider (`--line`)
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(noorColors.cardBorder)
+      )
+    }
+  }
+}
 
 /**
  * Exact Style 4E Ultra-Slim Satin Tiles Sticky Header:

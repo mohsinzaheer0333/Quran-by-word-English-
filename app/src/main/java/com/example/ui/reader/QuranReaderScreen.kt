@@ -56,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -68,20 +67,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.AudioPlaybackMode
 import com.example.audio.AudioPlaybackState
 import com.example.audio.AyahPlaybackLoopMode
+import com.example.audio.QariInfo
 import com.example.audio.QuranAudioUrls
 import com.example.data.repository.CatalogRepository
+import com.example.data.repository.CatalogSnapshot
 import com.example.data.repository.PreferencesRepository
+import com.example.model.AppTheme
 import com.example.model.Ayah
 import com.example.model.MushafScript
 import com.example.model.ReadingMode
 import com.example.model.WordTranslation
 import com.example.ui.reader.components.AyahCard
-import com.example.ui.reader.components.QariDropdownFlyoutOverlay
-import com.example.ui.reader.components.ReaderZoomPopoverOverlay
+import com.example.ui.reader.components.ReaderCleanTopBar
+import com.example.ui.reader.components.ReaderSettingsDrawerOverlay
 import com.example.ui.reader.components.Style4EMiniToast
-import com.example.ui.reader.components.Style4EReaderStickyHeader
-import com.example.ui.reader.components.TafseerCascadingFlyoutOverlay
-import com.example.ui.reader.components.TranslationCascadingFlyoutOverlay
 import com.example.ui.reader.state.ImmutableList
 import com.example.ui.reader.state.ImmutableMap
 import com.example.ui.reader.state.ImmutableSet
@@ -112,18 +111,13 @@ fun QuranReaderScreen(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  val density = LocalDensity.current
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val catalog by CatalogRepository.catalog.collectAsStateWithLifecycle()
   val arabicFontSize by preferencesRepository.arabicFontSize.collectAsStateWithLifecycle()
   val translationFontSize by preferencesRepository.translationFontSize.collectAsStateWithLifecycle()
   val autoScrollSpeed by preferencesRepository.autoScrollSpeed.collectAsStateWithLifecycle()
 
-  var showQariDropdown by remember { mutableStateOf(false) }
-  var showZoomPopover by remember { mutableStateOf(false) }
-  var showTafseerMenu by remember { mutableStateOf(false) }
-  var showTranslationMenu by remember { mutableStateOf(false) }
-  var stickyHeaderHeightDp by remember { mutableStateOf(96.dp) }
+  var isDrawerOpen by remember { mutableStateOf(false) }
 
   // Floating bottom pill toast (`mini-toast`) visible for ~1.4s on selection/speed/play mode change
   var toastMessage by remember { mutableStateOf<String?>(null) }
@@ -185,11 +179,6 @@ fun QuranReaderScreen(
     surahNumber > 0 -> "Surah $surahNumber"
     else -> "Parah ${juzNumber.coerceIn(1, 30)}"
   }
-  val ayahCountLabel = when {
-    uiState.ayahs.isNotEmpty() -> "${uiState.ayahs.size} Ayahs"
-    uiState.currentSurah != null -> "${uiState.currentSurah!!.versesCount} Ayahs"
-    else -> "Loading..."
-  }
 
   // Immutable collection wrappers so ContinuousReaderView & SwipeReaderView are strongly skippable
   val immutableAyahs = remember(uiState.ayahs) { ImmutableList(uiState.ayahs) }
@@ -203,75 +192,21 @@ fun QuranReaderScreen(
     Scaffold(
       containerColor = MaterialTheme.colorScheme.background,
       topBar = {
-        // Isolated speed observer so 50ms audio ticks NEVER recompose the sticky header
-        ReaderStickyHeaderHost(
-          audioStateFlow = viewModel.audioState,
+        ReaderCleanTopBar(
           title = headerTitle,
-          ayahCountText = ayahCountLabel,
-          pageScale = uiState.pageScale,
-          isZoomOpen = showZoomPopover,
+          showAutoScroll = viewStateManager.currentMode == ReadingMode.CONTINUOUS,
           isAutoScrollExpanded = uiState.isAutoScrollActive,
           isAutoScrollPlaying = uiState.isAutoScrollPlaying,
           autoScrollSpeed = autoScrollSpeed.coerceIn(1f, 5f).toInt(),
-          tafseerValue = uiState.selectedTafsirBook.shortName,
-          tafseerLanguage = uiState.selectedTafsirBook.language,
-          isTafseerMenuOpen = showTafseerMenu,
-          translationValue = uiState.selectedTranslationBook.shortName,
-          translationLanguage = uiState.selectedTranslationBook.language,
-          isTranslationMenuOpen = showTranslationMenu,
-          qariValue = ReaderTextCatalog.qariShortName(uiState.activeQari),
-          isQariMenuOpen = showQariDropdown,
-          onNavigateBack = onNavigateBack,
-          onOpenZoomPopover = {
-            showTafseerMenu = false
-            showTranslationMenu = false
-            showQariDropdown = false
-            showZoomPopover = !showZoomPopover
-          },
+          onOpenMenu = { isDrawerOpen = true },
           onExpandAutoScroll = {
-            showTafseerMenu = false
-            showTranslationMenu = false
-            showQariDropdown = false
             viewModel.startAutoScroll()
             showMiniToast("Auto-Scroll ${autoScrollSpeed.coerceIn(1f, 5f).toInt()}x")
           },
           onToggleAutoScrollPlay = { viewModel.toggleAutoScrollPlay() },
           onDecreaseAutoScrollSpeed = { viewModel.decreaseAutoScrollSpeed() },
           onIncreaseAutoScrollSpeed = { viewModel.increaseAutoScrollSpeed() },
-          onCloseAutoScroll = { viewModel.closeAutoScroll() },
-          onToggleTheme = {
-            val nextTheme = noorColors.appTheme.next()
-            viewModel.toggleThemeMode(noorColors.isDark)
-            showMiniToast("Theme: ${nextTheme.shortName}")
-          },
-          onOpenTafseerMenu = {
-            val next = !showTafseerMenu
-            showTranslationMenu = false
-            showQariDropdown = false
-            showTafseerMenu = next
-          },
-          onOpenTranslationMenu = {
-            val next = !showTranslationMenu
-            showTafseerMenu = false
-            showQariDropdown = false
-            showTranslationMenu = next
-          },
-          onOpenQariSelector = {
-            val next = !showQariDropdown
-            showTafseerMenu = false
-            showTranslationMenu = false
-            showQariDropdown = next
-          },
-          onCyclePlaybackSpeed = {
-            val nextSpeed = viewModel.cyclePlaybackSpeed()
-            showMiniToast("Speed: ${QuranAudioUrls.formatSpeed(nextSpeed)}")
-          },
-          modifier = Modifier.onGloballyPositioned { coords ->
-            val measured = with(density) { coords.size.height.toDp() }
-            if (measured != stickyHeaderHeightDp) {
-              stickyHeaderHeightDp = measured
-            }
-          }
+          onCloseAutoScroll = { viewModel.closeAutoScroll() }
         )
       }
     ) { innerPadding ->
@@ -363,8 +298,11 @@ fun QuranReaderScreen(
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
                   pageScale = uiState.pageScale,
+                  translationScale = uiState.translationScale,
                   mushafScript = uiState.mushafScript,
+                  showWordMeaning = uiState.showWordMeaning,
                   showTransliteration = uiState.showWordTransliteration,
+                  isTranslationVisible = uiState.isTranslationVisible,
                   translationOverrides = immutableTranslationOverrides,
                   translationLabel = uiState.selectedTranslationBook.name,
                   translationLanguage = uiState.selectedTranslationBook.language,
@@ -403,8 +341,11 @@ fun QuranReaderScreen(
                   arabicFontSize = arabicFontSize,
                   translationFontSize = translationFontSize,
                   pageScale = uiState.pageScale,
+                  translationScale = uiState.translationScale,
                   mushafScript = uiState.mushafScript,
+                  showWordMeaning = uiState.showWordMeaning,
                   showTransliteration = uiState.showWordTransliteration,
+                  isTranslationVisible = uiState.isTranslationVisible,
                   translationOverrides = immutableTranslationOverrides,
                   translationLabel = uiState.selectedTranslationBook.name,
                   translationLanguage = uiState.selectedTranslationBook.language,
@@ -445,29 +386,40 @@ fun QuranReaderScreen(
       }
     }
 
-    // Windows Arrow-Anchored Cascading Menus (`fly1` -> `fly2`) & `Select Qari` Dropdown
-    TafseerCascadingFlyoutOverlay(
-      visible = showTafseerMenu,
-      anchorTopPadding = stickyHeaderHeightDp,
-      selectedBook = uiState.selectedTafsirBook,
-      onSelectBook = { book ->
-        viewModel.selectTafsirBook(book)
-        val toastText = if (book.language == ReaderTextLanguage.URDU) {
-          "تفسیر: ${book.shortName}"
-        } else {
-          "Tafseer: ${book.shortName}"
-        }
-        showMiniToast(toastText, book.language)
-      },
-      onDismiss = { showTafseerMenu = false },
-      catalog = catalog
+    // Floating Bottom Pill Toast (`mini-toast`)
+    Style4EMiniToast(
+      message = toastMessage,
+      language = toastLanguage,
+      modifier = Modifier.align(Alignment.BottomCenter)
     )
 
-    TranslationCascadingFlyoutOverlay(
-      visible = showTranslationMenu,
-      anchorTopPadding = stickyHeaderHeightDp,
-      selectedBook = uiState.selectedTranslationBook,
-      onSelectBook = { book ->
+    // Single Left Slide-Out Settings Drawer (isolated playbackSpeed observer)
+    ReaderSettingsDrawerHost(
+      visible = isDrawerOpen,
+      audioStateFlow = viewModel.audioState,
+      readingMode = viewStateManager.currentMode,
+      mushafScript = uiState.mushafScript,
+      selectedTranslationBook = uiState.selectedTranslationBook,
+      isTranslationVisible = uiState.isTranslationVisible,
+      selectedTafsirBook = uiState.selectedTafsirBook,
+      activeQari = uiState.activeQari,
+      pageScale = uiState.pageScale,
+      translationScale = uiState.translationScale,
+      showWordMeaning = uiState.showWordMeaning,
+      showRomanReading = uiState.showWordTransliteration,
+      catalog = catalog,
+      onSelectReadingMode = { mode ->
+        if (mode == ReadingMode.SWIPE) {
+          viewModel.closeAutoScroll()
+        }
+        viewStateManager.setReadingMode(mode)
+        showMiniToast(if (mode == ReadingMode.CONTINUOUS) "Scroll Mode" else "Swipe Mode")
+      },
+      onSelectMushafScript = { script ->
+        viewModel.setMushafScript(script)
+        showMiniToast(if (script == MushafScript.INDOPAK) "Indo-Pak Script" else "Uthmani Script")
+      },
+      onSelectTranslationBook = { book ->
         viewModel.selectTranslationBook(book)
         val toastText = if (book.language == ReaderTextLanguage.URDU) {
           "ترجمہ: ${book.shortName}"
@@ -476,39 +428,106 @@ fun QuranReaderScreen(
         }
         showMiniToast(toastText, book.language)
       },
-      onDismiss = { showTranslationMenu = false },
-      catalog = catalog
-    )
-
-    QariDropdownFlyoutOverlay(
-      visible = showQariDropdown,
-      anchorTopPadding = stickyHeaderHeightDp,
-      selectedQariId = uiState.activeQari.id,
-      onSelectQariEntry = { entry ->
-        val qariInfo = catalog.qariById(entry.qariId)
-        viewModel.selectQari(qariInfo)
-        showMiniToast("Qari: ${entry.shortName}")
+      onHideTranslation = {
+        viewModel.setTranslationVisible(false)
+        showMiniToast("Translation Hidden")
       },
-      onDismiss = { showQariDropdown = false },
-      catalog = catalog
-    )
-
-    // Floating Bottom Pill Toast (`mini-toast`)
-    Style4EMiniToast(
-      message = toastMessage,
-      language = toastLanguage,
-      modifier = Modifier.align(Alignment.BottomCenter)
-    )
-
-    // `Aa` Zoom Popover (`240.dp` wide, top-right aligned, `50%`–`115%`, default `80%`)
-    ReaderZoomPopoverOverlay(
-      visible = showZoomPopover,
-      anchorTopPadding = stickyHeaderHeightDp,
-      pageScale = uiState.pageScale,
-      onScaleChange = { scale -> viewModel.setPageScale(scale) },
-      onDismiss = { showZoomPopover = false }
+      onSelectTafsirBook = { book ->
+        viewModel.selectTafsirBook(book)
+        val toastText = if (book.language == ReaderTextLanguage.URDU) {
+          "تفسیر: ${book.shortName}"
+        } else {
+          "Tafseer: ${book.shortName}"
+        }
+        showMiniToast(toastText, book.language)
+      },
+      onSelectQari = { qari ->
+        viewModel.selectQari(qari)
+        showMiniToast("Qari: ${ReaderTextCatalog.qariShortName(qari)}")
+      },
+      onSelectPlaybackSpeed = { speed ->
+        viewModel.setAudioPlaybackSpeed(speed)
+        showMiniToast("Speed: ${QuranAudioUrls.formatSpeed(speed)}")
+      },
+      onPageScaleChange = { scale -> viewModel.setPageScale(scale) },
+      onTranslationScaleChange = { scale -> viewModel.setTranslationScale(scale) },
+      onToggleWordMeaning = { enabled -> viewModel.setShowWordMeaning(enabled) },
+      onToggleRomanReading = { enabled -> viewModel.setShowWordTransliteration(enabled) },
+      onSelectTheme = { theme ->
+        viewModel.setAppTheme(theme)
+        showMiniToast("Theme: ${theme.shortName}")
+      },
+      onDismiss = { isDrawerOpen = false }
     )
   }
+}
+
+/**
+ * Isolated drawer host that observes ONLY `playbackSpeed` changes from [audioStateFlow],
+ * keeping [QuranReaderScreen] and the Ayah list completely immune to 50ms playback ticks.
+ */
+@Composable
+private fun ReaderSettingsDrawerHost(
+  visible: Boolean,
+  audioStateFlow: StateFlow<AudioPlaybackState>,
+  readingMode: ReadingMode,
+  mushafScript: MushafScript,
+  selectedTranslationBook: TranslationBook,
+  isTranslationVisible: Boolean,
+  selectedTafsirBook: TafsirBook,
+  activeQari: QariInfo,
+  pageScale: Float,
+  translationScale: Float,
+  showWordMeaning: Boolean,
+  showRomanReading: Boolean,
+  catalog: CatalogSnapshot,
+  onSelectReadingMode: (ReadingMode) -> Unit,
+  onSelectMushafScript: (MushafScript) -> Unit,
+  onSelectTranslationBook: (TranslationBook) -> Unit,
+  onHideTranslation: () -> Unit,
+  onSelectTafsirBook: (TafsirBook) -> Unit,
+  onSelectQari: (QariInfo) -> Unit,
+  onSelectPlaybackSpeed: (Float) -> Unit,
+  onPageScaleChange: (Float) -> Unit,
+  onTranslationScaleChange: (Float) -> Unit,
+  onToggleWordMeaning: (Boolean) -> Unit,
+  onToggleRomanReading: (Boolean) -> Unit,
+  onSelectTheme: (AppTheme) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val speedFlow = remember(audioStateFlow) {
+    audioStateFlow.map { it.playbackSpeed }.distinctUntilChanged()
+  }
+  val playbackSpeed by speedFlow.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.playbackSpeed)
+
+  ReaderSettingsDrawerOverlay(
+    visible = visible,
+    readingMode = readingMode,
+    mushafScript = mushafScript,
+    selectedTranslationBook = selectedTranslationBook,
+    isTranslationVisible = isTranslationVisible,
+    selectedTafsirBook = selectedTafsirBook,
+    activeQari = activeQari,
+    playbackSpeed = playbackSpeed,
+    pageScale = pageScale,
+    translationScale = translationScale,
+    showWordMeaning = showWordMeaning,
+    showRomanReading = showRomanReading,
+    catalog = catalog,
+    onSelectReadingMode = onSelectReadingMode,
+    onSelectMushafScript = onSelectMushafScript,
+    onSelectTranslationBook = onSelectTranslationBook,
+    onHideTranslation = onHideTranslation,
+    onSelectTafsirBook = onSelectTafsirBook,
+    onSelectQari = onSelectQari,
+    onSelectPlaybackSpeed = onSelectPlaybackSpeed,
+    onPageScaleChange = onPageScaleChange,
+    onTranslationScaleChange = onTranslationScaleChange,
+    onToggleWordMeaning = onToggleWordMeaning,
+    onToggleRomanReading = onToggleRomanReading,
+    onSelectTheme = onSelectTheme,
+    onDismiss = onDismiss
+  )
 }
 
 /**
@@ -550,80 +569,6 @@ private fun ReaderAudioAutoScrollEffect(
         }
       }
   }
-}
-
-/**
- * Isolated header wrapper that observes ONLY `playbackSpeed` changes from [audioStateFlow],
- * keeping [Style4EReaderStickyHeader] completely immune to 50ms playback progress ticks.
- */
-@Composable
-private fun ReaderStickyHeaderHost(
-  audioStateFlow: StateFlow<AudioPlaybackState>,
-  title: String,
-  ayahCountText: String,
-  pageScale: Float,
-  isZoomOpen: Boolean,
-  isAutoScrollExpanded: Boolean,
-  isAutoScrollPlaying: Boolean,
-  autoScrollSpeed: Int,
-  tafseerValue: String,
-  tafseerLanguage: ReaderTextLanguage,
-  isTafseerMenuOpen: Boolean,
-  translationValue: String,
-  translationLanguage: ReaderTextLanguage,
-  isTranslationMenuOpen: Boolean,
-  qariValue: String,
-  isQariMenuOpen: Boolean,
-  onNavigateBack: () -> Unit,
-  onOpenZoomPopover: () -> Unit,
-  onExpandAutoScroll: () -> Unit,
-  onToggleAutoScrollPlay: () -> Unit,
-  onDecreaseAutoScrollSpeed: () -> Unit,
-  onIncreaseAutoScrollSpeed: () -> Unit,
-  onCloseAutoScroll: () -> Unit,
-  onToggleTheme: () -> Unit,
-  onOpenTafseerMenu: () -> Unit,
-  onOpenTranslationMenu: () -> Unit,
-  onOpenQariSelector: () -> Unit,
-  onCyclePlaybackSpeed: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  val speedFlow = remember(audioStateFlow) {
-    audioStateFlow.map { it.playbackSpeed }.distinctUntilChanged()
-  }
-  val playbackSpeed by speedFlow.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.playbackSpeed)
-
-  Style4EReaderStickyHeader(
-    title = title,
-    ayahCountText = ayahCountText,
-    pageScale = pageScale,
-    isZoomOpen = isZoomOpen,
-    isAutoScrollExpanded = isAutoScrollExpanded,
-    isAutoScrollPlaying = isAutoScrollPlaying,
-    autoScrollSpeed = autoScrollSpeed,
-    tafseerValue = tafseerValue,
-    tafseerLanguage = tafseerLanguage,
-    isTafseerMenuOpen = isTafseerMenuOpen,
-    translationValue = translationValue,
-    translationLanguage = translationLanguage,
-    isTranslationMenuOpen = isTranslationMenuOpen,
-    qariValue = qariValue,
-    isQariMenuOpen = isQariMenuOpen,
-    playbackSpeed = playbackSpeed,
-    onNavigateBack = onNavigateBack,
-    onOpenZoomPopover = onOpenZoomPopover,
-    onExpandAutoScroll = onExpandAutoScroll,
-    onToggleAutoScrollPlay = onToggleAutoScrollPlay,
-    onDecreaseAutoScrollSpeed = onDecreaseAutoScrollSpeed,
-    onIncreaseAutoScrollSpeed = onIncreaseAutoScrollSpeed,
-    onCloseAutoScroll = onCloseAutoScroll,
-    onToggleTheme = onToggleTheme,
-    onOpenTafseerMenu = onOpenTafseerMenu,
-    onOpenTranslationMenu = onOpenTranslationMenu,
-    onOpenQariSelector = onOpenQariSelector,
-    onCyclePlaybackSpeed = onCyclePlaybackSpeed,
-    modifier = modifier
-  )
 }
 
 /**
@@ -669,8 +614,11 @@ private fun ContinuousReaderView(
   arabicFontSize: Float,
   translationFontSize: Float,
   pageScale: Float,
+  translationScale: Float,
   mushafScript: MushafScript,
+  showWordMeaning: Boolean,
   showTransliteration: Boolean,
+  isTranslationVisible: Boolean,
   translationOverrides: ImmutableMap<String, String>,
   translationLabel: String,
   translationLanguage: ReaderTextLanguage,
@@ -703,12 +651,9 @@ private fun ContinuousReaderView(
   val density = LocalDensity.current
   val noorColors = LocalNoorColors.current
 
-  // Collect State<AudioPlaybackState> WITHOUT reading `.value` here so neither ContinuousReaderView
-  // nor LazyColumn nor non-playing AyahCards ever recompose on 50ms playback progress ticks.
   val audioStateHolder = audioStateFlow.collectAsStateWithLifecycle()
   val audioStateProvider = remember(audioStateHolder) { { audioStateHolder.value } }
 
-  // Screen-level cached card styles (shapes, brushes, colors, paddings) computed ONCE per (pageScale, theme)
   val cardStyles = rememberReaderCardStyles(pageScale = pageScale, noorColors = noorColors)
   val s = cardStyles.s
   val listContentPadding = remember(s) {
@@ -764,7 +709,6 @@ private fun ContinuousReaderView(
     }
   }
 
-  // Single container-level width check avoids running BoxWithConstraints (SubcomposeLayout) inside every AyahCard
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val isNarrowCard = (maxWidth - 20.dp - cardStyles.cardPaddingHorizontal * 2) < 335.dp
 
@@ -812,8 +756,11 @@ private fun ContinuousReaderView(
           arabicFontSize = arabicFontSize,
           translationFontSize = translationFontSize,
           pageScale = pageScale,
+          translationScale = translationScale,
           mushafScript = mushafScript,
+          showWordMeaning = showWordMeaning,
           showTransliteration = showTransliteration,
+          isTranslationVisible = isTranslationVisible,
           translationOverride = translationOverrides[verseKey],
           translationLabel = translationLabel,
           translationLanguage = translationLanguage,
@@ -852,8 +799,11 @@ private fun SwipeReaderView(
   arabicFontSize: Float,
   translationFontSize: Float,
   pageScale: Float,
+  translationScale: Float,
   mushafScript: MushafScript,
+  showWordMeaning: Boolean,
   showTransliteration: Boolean,
+  isTranslationVisible: Boolean,
   translationOverrides: ImmutableMap<String, String>,
   translationLabel: String,
   translationLanguage: ReaderTextLanguage,
@@ -940,8 +890,11 @@ private fun SwipeReaderView(
                 arabicFontSize = arabicFontSize,
                 translationFontSize = translationFontSize,
                 pageScale = pageScale,
+                translationScale = translationScale,
                 mushafScript = mushafScript,
+                showWordMeaning = showWordMeaning,
                 showTransliteration = showTransliteration,
+                isTranslationVisible = isTranslationVisible,
                 translationOverride = translationOverrides[verseKey],
                 translationLabel = translationLabel,
                 translationLanguage = translationLanguage,

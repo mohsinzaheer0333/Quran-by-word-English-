@@ -368,22 +368,31 @@ fun SettingsScreen(
               style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
               color = MaterialTheme.colorScheme.onSurface
             )
-            Row(
+            Column(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+              verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              QuranAudioUrls.SUPPORTED_SPEEDS.forEach { speed ->
-                val isSelected = kotlin.math.abs(audioPlaybackSpeed - speed) < 0.05f
-                FilterChip(
-                  selected = isSelected,
-                  onClick = { preferencesRepository.setAudioPlaybackSpeed(speed) },
-                  label = { Text(QuranAudioUrls.formatSpeed(speed)) },
-                  colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                  ),
-                  modifier = Modifier.testTag("settings_speed_chip_${QuranAudioUrls.formatSpeed(speed)}")
-                )
+              QuranAudioUrls.SUPPORTED_SPEEDS.chunked(3).forEach { speedRow ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  speedRow.forEach { speed ->
+                    val isSelected = kotlin.math.abs(audioPlaybackSpeed - speed) < 0.05f
+                    FilterChip(
+                      selected = isSelected,
+                      onClick = { preferencesRepository.setAudioPlaybackSpeed(speed) },
+                      label = { Text(QuranAudioUrls.formatSpeed(speed)) },
+                      colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                      ),
+                      modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_speed_chip_${QuranAudioUrls.formatSpeed(speed)}")
+                    )
+                  }
+                }
               }
             }
           }
